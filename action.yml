@@ -1,5 +1,5 @@
-name: Setup AutoCert
-description: 从 GitHub Release 安装与当前 runner 匹配的 AutoCert，并加入 PATH
+name: AutoCert 安装、HTTPS 证书申请与续期
+description: 安装 AutoCert 并将其加入 PATH。将 AUTOCERT_OPERATION 设为 certonly 可首次申请并部署证书，设为 renew 可检查证书并按需续期部署。
 branding:
   icon: package
   color: blue
@@ -14,6 +14,9 @@ runs:
         RELEASE_REPOSITORY: ${{ github.action_repository || github.repository }}
       run: |
         set -euo pipefail
+        if [[ ${AUTOCERT_INSTALLED_FROM:-} == "$GITHUB_ACTION_PATH" ]] && command -v AutoCert >/dev/null; then
+          exit 0
+        fi
         release_path=latest/download
         if [[ $ACTION_REF =~ ^v[0-9]+\.[0-9]\.[1-9][0-9]*$ ]]; then
           release_path="download/$ACTION_REF"
@@ -41,7 +44,26 @@ runs:
         else
           pwd >> "$GITHUB_PATH"
         fi
+        echo "AUTOCERT_INSTALLED_FROM=$GITHUB_ACTION_PATH" >> "$GITHUB_ENV"
 
     - name: 检查 AutoCert 版本
       shell: bash
       run: AutoCert --version
+
+    - name: 申请或续期证书
+      if: env.AUTOCERT_OPERATION != ''
+      shell: bash
+      run: |
+        case "$AUTOCERT_OPERATION" in
+          renew|certonly) ;;
+          *) echo "::error::AUTOCERT_OPERATION 仅支持 renew 或 certonly"; exit 1 ;;
+        esac
+        AutoCert "--$AUTOCERT_OPERATION" --domain="${DOMAIN:?请配置 DOMAIN}" --email="${EMAIL:?请配置 EMAIL}" --product="${PRODUCT-cdn}" \
+          --platform="${PLATFORM:-aliyun}" --dns-platform="${DNS_PLATFORM:-}" --cdn-platform="${CDN_PLATFORM:-}" \
+          --dns-site-id="${DNS_SITE_ID:-}" --cdn-site-id="${CDN_SITE_ID:-}" \
+          --dns-region="${DNS_REGION:-}" --cdn-region="${CDN_REGION:-}" \
+          --dns-access-key-id="${DNS_ACCESS_KEY_ID:?请配置 DNS_ACCESS_KEY_ID}" \
+          --dns-access-key-secret="${DNS_ACCESS_KEY_SECRET:?请配置 DNS_ACCESS_KEY_SECRET}" \
+          --cdn-access-key-id="${CDN_ACCESS_KEY_ID:?请配置 CDN_ACCESS_KEY_ID}" \
+          --cdn-access-key-secret="${CDN_ACCESS_KEY_SECRET:?请配置 CDN_ACCESS_KEY_SECRET}" \
+          --dns-security-token="${DNS_SECURITY_TOKEN:-}" --cdn-security-token="${CDN_SECURITY_TOKEN:-}"

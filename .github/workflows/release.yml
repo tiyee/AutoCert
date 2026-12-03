@@ -48,3 +48,14 @@ jobs:
           else
             gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" dist/*
           fi
+
+      - name: 生成 GitHub Marketplace 上架入口
+        if: github.event.repository.visibility == 'public'
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### GitHub Marketplace
+
+          [编辑 $GITHUB_REF_NAME 的 Release]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/edit/$GITHUB_REF_NAME)，确认已勾选 **Publish this Action to the GitHub Marketplace**，选择主分类并保存。
+
+          首次上架时，仓库所有者需在发布页面接受 GitHub Marketplace Developer Agreement。
+          EOF

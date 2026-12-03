@@ -1,0 +1,164 @@
+name: Deploy
+
+on:
+  schedule:
+    - cron: '30 5 */15 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    env:
+      AUTOCERT_OPERATION: renew
+      EMAIL: ${{ secrets.EMAIL }}
+    steps:
+      - name: ${{ vars.DOMAINTOOLS || 'DOMAINTOOLS' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINTOOLS }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.DNSACCESSKEYID }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.DNSACCESSKEYSECRET }}
+          DNS_SECURITY_TOKEN: ${{ secrets.DNSSECURITYTOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.CDNACCESSKEYID }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.CDNACCESSKEYSECRET }}
+          CDN_SECURITY_TOKEN: ${{ secrets.CDNSECURITYTOKEN }}
+
+      - name: ${{ vars.DOMAINCLASSROOMS || 'DOMAINCLASSROOMS' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINCLASSROOMS }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.DNSACCESSKEYID }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.DNSACCESSKEYSECRET }}
+          DNS_SECURITY_TOKEN: ${{ secrets.DNSSECURITYTOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.CDNACCESSKEYID }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.CDNACCESSKEYSECRET }}
+          CDN_SECURITY_TOKEN: ${{ secrets.CDNSECURITYTOKEN }}
+
+      - name: ${{ vars.DOMAINICUA || 'DOMAINICUA' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINICUA }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.DNSACCESSKEYID }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.DNSACCESSKEYSECRET }}
+          DNS_SECURITY_TOKEN: ${{ secrets.DNSSECURITYTOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.CDNACCESSKEYID }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.CDNACCESSKEYSECRET }}
+          CDN_SECURITY_TOKEN: ${{ secrets.CDNSECURITYTOKEN }}
+
+      - name: ${{ vars.DOMAINSDREAM || 'DOMAINSDREAM' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSDREAM }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.AVAR_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.AVAR_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.AVAR_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.AVAR_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.AVAR_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.AVAR_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINACDN || 'DOMAINACDN' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINACDN }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.AVAR_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.AVAR_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.AVAR_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.AVAR_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.AVAR_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.AVAR_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINSJW || 'DOMAINSJW' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSJW }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.QT_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.QT_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.QT_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.QT_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.QT_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.QT_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINSQTWL || 'DOMAINSQTWL' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSQTWL }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.QT_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.QT_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.QT_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.QT_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.QT_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.QT_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINVQTWL || 'DOMAINVQTWL' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINVQTWL }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.QT_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.QT_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.QT_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.QT_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.QT_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.QT_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINGKZYB || 'DOMAINGKZYB' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINGKZYB }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.QT_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.QT_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.QT_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.QT_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.QT_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.QT_CDN_SECURITY_TOKEN }}
+
+      - name: ${{ vars.DOMAINSJOY || 'DOMAINSJOY' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSJOY }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.SJOY_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.SJOY_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.SJOY_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.SEED_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.SEED_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.SEED_CDN_SECURITY_TOKEN }}
+          PLATFORM: tencent
+          CDN_PLATFORM: aliyun
+
+      - name: ${{ vars.DOMAINSSEED || 'DOMAINSSEED' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSSEED }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.SSEED_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.SSEED_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.SSEED_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.SEED_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.SEED_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.SEED_CDN_SECURITY_TOKEN }}
+          PLATFORM: tencent
+          CDN_PLATFORM: aliyun
+
+      - name: ${{ vars.DOMAINSJAYNA || 'DOMAINSJAYNA' }}
+        uses: tiyee/AutoCert@master
+        continue-on-error: true
+        env:
+          DOMAIN: ${{ vars.DOMAINSJAYNA }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.SJAYNA_DNS_AK }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.SJAYNA_DNS_SK }}
+          DNS_SECURITY_TOKEN: ${{ secrets.SJAYNA_DNS_SECURITY_TOKEN }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.SJAYNA_CDN_AK }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.SJAYNA_CDN_SK }}
+          CDN_SECURITY_TOKEN: ${{ secrets.SJAYNA_CDN_SECURITY_TOKEN }}

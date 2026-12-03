@@ -43,6 +43,8 @@ ESA/EdgeOne **仅在 NS 托管接入时用于 DNS 验证**。CNAME 接入、Edge
 
 推送符合 `^v[0-9]+\.[0-9]\.[1-9][0-9]*$` 的 tag（如 `v1.0.1` 或 `v12.3.10`）后，发布工作流会编译主程序并将二进制文件上传到同名 [GitHub Release](https://github.com/tiyee/AutoCert/releases)。附件按 `AutoCert-<系统>-<架构>` 命名，覆盖 `linux/amd64`、`linux/arm64`、`darwin/amd64`、`darwin/arm64` 和 `windows/amd64`，Windows 文件带 `.exe` 后缀。在 Linux amd64 服务器上下载对应附件后，执行 `install -m 755 AutoCert-linux-amd64 ./AutoCert` 即可使用下文的运行脚本。
 
+公开仓库发布 Release 后，工作流会在运行摘要中提供该版本的编辑链接。要将 Action 上架 GitHub Marketplace，请在该页面确认已勾选 **Publish this Action to the GitHub Marketplace**，选择主分类并保存。首次上架前，仓库所有者需接受开发者协议。[GitHub 官方上架说明](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace)
+
 如需从源码编译，安装 [go.mod](go.mod) 声明的 Go 工具链版本，然后执行：
 
 ```sh
@@ -231,33 +233,34 @@ steps:
 
 要固定版本，将 `uses` 写成 `tiyee/AutoCert@v1.0.1`（替换为已发布的 tag），Action 会下载该 tag 的附件。通过分支或提交 SHA 引用时，默认下载 GitHub 标记为 Latest 的 Release。
 
-完整命令见 [example.yml](.github/workflows/example.yml)。先按下节配置邮箱和 DNS、部署两组凭据，使用临时凭据时同时配置对应的 STS Token。在 Actions 页面选择「AutoCert 申请与续期示例」，填写域名和默认平台。首次申请并部署选 `certonly`，检查已有证书并按需续期选 `renew`。DNS 和部署平台可分别覆盖；使用 ESA 或 EdgeOne 时可分别指定站点 ID 和区域。各参数含义见[命令行参数](#命令行参数)。
+[example.yml](.github/workflows/example.yml) 通过一步 `uses: tiyee/AutoCert@master` 调用 Action，并将手动选择的操作通过环境变量 `AUTOCERT_OPERATION` 传入。先按下节配置邮箱和 DNS、部署两组凭据，使用临时凭据时同时配置对应的 STS Token。在 Actions 页面选择「AutoCert 申请与续期示例」，填写域名和默认平台。首次申请并部署选 `certonly`，检查已有证书并按需续期选 `renew`。DNS 和部署平台可分别覆盖；使用 ESA 或 EdgeOne 时可分别指定站点 ID 和区域。各参数含义见[命令行参数](#命令行参数)。
 
 ## GitHub Actions 部署
 
-证书部署使用以下两个工作流：
+首次申请与后续续期可分别选择以下工作流。
 
 - [.github/workflows/certonly.yml](.github/workflows/certonly.yml)：首次申请并部署，使用 `--certonly`，仅支持手动触发。
-- [.github/workflows/AutoCert.yml](.github/workflows/AutoCert.yml)：后续续期，使用 `--renew`，支持定时检查和手动触发。
+- [.github/workflows/AutoCert.yml](.github/workflows/AutoCert.yml)：从源码构建 AutoCert，使用 `--renew` 定时检查或手动续期。
+- [Deploy](.github/workflows/deploy.yml) 使用 `tiyee/AutoCert@master` 执行续期。job 中设置 `AUTOCERT_OPERATION: renew` 和共用邮箱，每个域名步骤通过 `env` 提供域名、凭据及平台。省略 `AUTOCERT_OPERATION` 时，Action 仅安装工具。两种续期工作流同时启用时会重复检查同一批域名，实际部署时启用其中一个即可。
 
 1. Fork 仓库，在自己的仓库中启用 Actions，并检查定时工作流是否已启用。
 2. 打开 `Settings → Secrets and variables → Actions`，配置下面的凭据。
-3. 编辑两个工作流，只保留自己需要的域名步骤，并保持域名变量、凭据和平台参数一致。仓库自带的多个域名和专用账号配置是部署示例，不能直接作为自己的配置使用。
-4. 在 Actions 页面手动运行 `Certonly`，完成首次申请并部署；每次运行都会重新申请，已有证书的日常续期应运行 `AutoCert`。也可按前文“首次申请并部署”在服务器上完成签发。
-5. 在 Actions 页面手动运行 `AutoCert`，确认每个域名的结果后，再依赖定时任务。
+3. 编辑首次申请和所选续期工作流，只保留自己需要的域名步骤，并保持域名变量、凭据和平台参数一致。仓库自带的多个域名和专用账号配置是部署示例，不能直接作为自己的配置使用。
+4. 在 Actions 页面手动运行 `Certonly`，完成首次申请并部署；每次运行都会重新申请，已有证书的日常续期使用所选续期工作流。也可按前文“首次申请并部署”在服务器上完成签发。
+5. 在 Actions 页面手动运行所选的 `AutoCert` 或 `Deploy`，确认每个域名的结果后，再依赖定时任务。
 
-首次申请与续期工作流均包含 11 个域名步骤，并按下面的映射读取账号凭据。仅前三个域名使用默认账号，其余域名使用各自步骤指定的账号；DNS 与证书部署凭据分别配置。
+首次申请与续期工作流均包含 12 个域名步骤，并按下面的映射读取账号凭据。仅前三个域名使用默认账号，其余域名使用各自步骤指定的账号；DNS 与证书部署凭据分别配置。
 
 | 域名变量 | DNS 凭据 Secrets（AK / SK） | 部署凭据 Secrets（AK / SK） | DNS / 部署平台 |
 | --- | --- | --- | --- |
 | `DOMAINTOOLS`、`DOMAINCLASSROOMS`、`DOMAINICUA` | `DNSACCESSKEYID` / `DNSACCESSKEYSECRET` | `CDNACCESSKEYID` / `CDNACCESSKEYSECRET` | 阿里云 DNS / 阿里云 CDN |
-| `DOMAINSDREAM` | `AVAR_DNS_AK` / `AVAR_DNS_SK` | `AVAR_CDN_AK` / `AVAR_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
+| `DOMAINSDREAM`、`DOMAINACDN` | `AVAR_DNS_AK` / `AVAR_DNS_SK` | `AVAR_CDN_AK` / `AVAR_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
 | `DOMAINSJW`、`DOMAINSQTWL`、`DOMAINVQTWL`、`DOMAINGKZYB` | `QT_DNS_AK` / `QT_DNS_SK` | `QT_CDN_AK` / `QT_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
 | `DOMAINSJOY` | `SJOY_DNS_AK` / `SJOY_DNS_SK` | `SEED_CDN_AK` / `SEED_CDN_SK` | 腾讯云 DNS / 阿里云 CDN |
 | `DOMAINSSEED` | `SSEED_DNS_AK` / `SSEED_DNS_SK` | `SEED_CDN_AK` / `SEED_CDN_SK` | 腾讯云 DNS / 阿里云 CDN |
 | `DOMAINSJAYNA` | `SJAYNA_DNS_AK` / `SJAYNA_DNS_SK` | `SJAYNA_CDN_AK` / `SJAYNA_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
 
-`EMAIL` 为共用申请邮箱。以上映射沿用现有 Secret 名称，无需新增按域名命名的 Secrets；如果调整某个域名的账号，需同时修改两个工作流中该域名命令的凭据参数引用。
+`EMAIL` 为共用申请邮箱。以上映射沿用现有 Secret 名称，无需新增按域名命名的 Secrets；如果调整某个域名的账号，需同步修改所用工作流中该域名的 Secret 引用。
 
 默认账号使用以下 Repository Secrets：
 
@@ -273,13 +276,13 @@ steps:
 
 域名填写在工作流所引用的 Repository Variables 中，例如 `DOMAINTOOLS`。可以保留该变量名并填入自己的域名，也可以同时修改变量名和工作流引用。泛域名填写 `*.example.com`，不要在变量值中额外加引号。
 
-使用专用账号的步骤，Secret 名称以该步骤的命令参数为准。例如 `AVAR_DNS_AK` / `AVAR_DNS_SK` 对应 `AVAR_DNS_SECURITY_TOKEN`，`SEED_CDN_AK` / `SEED_CDN_SK` 对应 `SEED_CDN_SECURITY_TOKEN`。每组 STS Token 必须与对应 AK/SK 来自同一次会话，不会使用其他账号的默认 Token。未使用的步骤应在两个工作流中删除，避免缺少配置导致处理失败。
+使用专用账号的步骤，Secret 名称以对应步骤引用的 Secrets 为准。例如 `AVAR_DNS_AK` / `AVAR_DNS_SK` 对应 `AVAR_DNS_SECURITY_TOKEN`，`SEED_CDN_AK` / `SEED_CDN_SK` 对应 `SEED_CDN_SECURITY_TOKEN`。每组 STS Token 必须与对应 AK/SK 来自同一次会话，不会使用其他账号的默认 Token。
 
-默认平台为阿里云 DNS + 阿里云 CDN。使用 ESA/EdgeOne 时，需要在对应步骤的命令中添加 `--dns-platform=esa`、`--cdn-platform=teo` 等实际组合；也可添加 `--dns-site-id`、`--cdn-site-id` 和区域参数。凭据继续通过 Secrets 注入，站点 ID 和区域可放在 Repository Variables 中。
+默认平台为阿里云 DNS + 阿里云 CDN。使用 ESA/EdgeOne 时，需要在对应步骤的命令中添加 `--dns-platform=esa`、`--cdn-platform=teo` 等实际组合；也可添加 `--dns-site-id`、`--cdn-site-id` 和区域参数。在 `deploy.yml` 中通过 `DNS_PLATFORM`、`CDN_PLATFORM`、`DNS_SITE_ID`、`CDN_SITE_ID`、`DNS_REGION` 和 `CDN_REGION` 设置对应参数。凭据继续通过 Secrets 注入，站点 ID 和区域可放在 Repository Variables 中。
 
-`AutoCert` 的定时表达式为 `30 5 */5 * *`：在每月的 1、6、11、16、21、26、31 日（当月存在该日期时），UTC 05:30、北京时间 13:30 运行，并非严格每隔 120 小时。`Certonly` 不定时运行。两个工作流都为每个域名使用独立步骤，每步直接执行一行 `./AutoCert ...` 命令。程序遇到错误会打印域名和具体错误，并正常返回；后续域名继续执行。步骤保留 `continue-on-error: true`，进程异常失败时也继续后续域名。
+`AutoCert`（`30 5 */5 * *`）在每月 1、6、11、16、21、26、31 日运行，`Deploy`（`30 5 */15 * *`）在每月 1、16、31 日运行。两个任务均在北京时间 13:30（UTC 05:30）触发，31 日仅在有该日期的月份执行。`Certonly` 不定时运行。每个域名使用独立步骤执行 AutoCert。程序遇到错误会打印域名和具体错误，并正常返回；后续域名继续执行。步骤保留 `continue-on-error: true`，进程异常失败时也继续后续域名。
 
-查看 Actions 中对应域名的步骤即可找到完整错误。域名处理失败不会使整个工作流失败，因此工作流显示成功不代表所有域名都处理成功，请检查各域名日志。依赖下载或构建失败仍会使工作流失败。
+查看 Actions 中对应域名的步骤即可找到完整错误。域名处理失败不会使整个工作流失败，因此工作流显示成功不代表所有域名都处理成功，请检查各域名日志。源码构建工作流的依赖下载或构建失败会使工作流失败。
 
 STS Token 会过期，不宜将一次获取的短期 Token 当作长期定时任务凭据；使用 STS 的工作流需要在每次运行前获取有效凭据，现有工作流不会自动刷新。
 

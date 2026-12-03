@@ -46,17 +46,10 @@ jobs:
   example:
     runs-on: ubuntu-latest
     steps:
-      # @master 安装最新 Release；固定版本时改为已发布的 tag，例如 @v1.0.1。
-      - name: 安装 AutoCert
-        uses: tiyee/AutoCert@master
-
-      - name: 查看当前版本支持的参数
-        run: AutoCert --help
-
       - name: 申请或续期证书
-        shell: bash
+        uses: tiyee/AutoCert@master
         env:
-          OPERATION: ${{ inputs.operation }}
+          AUTOCERT_OPERATION: ${{ inputs.operation }}
           PLATFORM: ${{ inputs.platform }}
           DOMAIN: ${{ inputs.domain }}
           DNS_PLATFORM: ${{ inputs.dns_platform }}
@@ -73,14 +66,3 @@ jobs:
           CDN_ACCESS_KEY_SECRET: ${{ secrets.CDNACCESSKEYSECRET }}
           DNS_SECURITY_TOKEN: ${{ secrets.DNSSECURITYTOKEN }}
           CDN_SECURITY_TOKEN: ${{ secrets.CDNSECURITYTOKEN }}
-        run: |
-          AutoCert "--$OPERATION" \
-            --domain="$DOMAIN" --email="${EMAIL:?请配置 EMAIL}" \
-            --platform="$PLATFORM" --dns-platform="$DNS_PLATFORM" --cdn-platform="$CDN_PLATFORM" \
-            --dns-site-id="$DNS_SITE_ID" --cdn-site-id="$CDN_SITE_ID" \
-            --dns-region="$DNS_REGION" --cdn-region="$CDN_REGION" --product="$PRODUCT" \
-            --dns-access-key-id="${DNS_ACCESS_KEY_ID:?请配置 DNSACCESSKEYID}" \
-            --dns-access-key-secret="${DNS_ACCESS_KEY_SECRET:?请配置 DNSACCESSKEYSECRET}" \
-            --cdn-access-key-id="${CDN_ACCESS_KEY_ID:?请配置 CDNACCESSKEYID}" \
-            --cdn-access-key-secret="${CDN_ACCESS_KEY_SECRET:?请配置 CDNACCESSKEYSECRET}" \
-            --dns-security-token="$DNS_SECURITY_TOKEN" --cdn-security-token="$CDN_SECURITY_TOKEN"
