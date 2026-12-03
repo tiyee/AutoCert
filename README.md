@@ -39,16 +39,18 @@ ESA/EdgeOne **仅在 NS 托管接入时用于 DNS 验证**。CNAME 接入、Edge
 
 以下示例使用 Bash，程序、配置与脚本放在同一目录。
 
-### 1. 获取并编译
+### 1. 获取可执行文件
 
-安装 [go.mod](go.mod) 声明的 Go 工具链版本，然后执行：
+推送符合 `^v[0-9]+\.[0-9]\.[1-9][0-9]*$` 的 tag（如 `v1.0.1` 或 `v12.3.10`）后，发布工作流会编译主程序并将二进制文件上传到同名 [GitHub Release](https://github.com/tiyee/AutoCert/releases)。附件按 `AutoCert-<系统>-<架构>` 命名，覆盖 `linux/amd64`、`linux/arm64`、`darwin/amd64`、`darwin/arm64` 和 `windows/amd64`，Windows 文件带 `.exe` 后缀。在 Linux amd64 服务器上下载对应附件后，执行 `install -m 755 AutoCert-linux-amd64 ./AutoCert` 即可使用下文的运行脚本。
+
+如需从源码编译，安装 [go.mod](go.mod) 声明的 Go 工具链版本，然后执行：
 
 ```sh
 git clone https://github.com/tiyee/AutoCert.git
 cd AutoCert
 go mod download all
-go build -o autocert ./cmd
-./autocert --help
+go build -o AutoCert ./cmd
+./AutoCert --help
 ```
 
 ### 2. 配置域名与凭据
@@ -98,7 +100,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./.env
 
-exec ./autocert \
+exec ./AutoCert \
   --domain="${DOMAIN:?请配置 DOMAIN}" \
   --email="${EMAIL:?请配置 EMAIL}" \
   --dns-platform="${DNS_PLATFORM:-aliyun}" \
@@ -181,12 +183,12 @@ CDN_REGION='ap-southeast-1'
 
 ## 云账号权限
 
-按所用功能授予权限；DNS 凭据与部署凭据可以分别授权到相应域名、站点或资源。下表列出程序使用的操作，具体资源范围以云平台权限控制要求为准。
+按所用功能授予权限；DNS 凭据与部署凭据可以分别授权到相应域名、站点或资源。下表列出所需操作，具体资源范围以云平台权限控制要求为准。
 
 | 平台与用途 | 需要允许的操作 |
 | --- | --- |
 | 阿里云 DNS 验证 | `alidns:AddDomainRecord`、`alidns:DeleteDomainRecord` |
-| 阿里云 CDN 部署/查询 | `cdn:DescribeDomainCertificateInfo`、`cdn:SetCdnDomainSSLCertificate` |
+| 阿里云 CDN 部署/查询 | `cdn:DescribeCdnCertificateList`、`cdn:SetCdnDomainSSLCertificate`、`cdn:DescribeDomainCertificateInfo` |
 | 腾讯云 DNSPod 验证 | `dnspod:CreateRecord`、`dnspod:DeleteRecord` |
 | 腾讯云 SSL 上传/查询 | `ssl:UploadCertificate`、`ssl:DescribeCertificates` |
 | ESA DNS 验证 | `esa:ListSites`、`esa:CreateRecord`、`esa:DeleteRecord` |
@@ -194,11 +196,46 @@ CDN_REGION='ap-southeast-1'
 | EdgeOne DNS 验证 | `teo:DescribeZones`、`teo:CreateDnsRecord`、`teo:DeleteDnsRecords` |
 | EdgeOne 部署/查询 | `teo:DescribeZones`、`teo:DescribeAccelerationDomains`、`teo:ModifyHostsCertificate`；部署还需 `ssl:UploadCertificate` |
 
+阿里云 CDN 部署凭据的 RAM 策略示例：
+
+示例包含 `cdn:DescribeCdnCertificateList`；当前程序直接调用的是 `cdn:SetCdnDomainSSLCertificate` 和 `cdn:DescribeDomainCertificateInfo`，不会直接调用证书列表接口。
+
+```json
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cdn:DescribeCdnCertificateList",
+        "cdn:SetCdnDomainSSLCertificate",
+        "cdn:DescribeDomainCertificateInfo"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
 使用 STS 时，角色权限和会话策略也必须允许这些操作。Token 不能替代 AK/SK，程序不会自动 AssumeRole 或刷新临时凭据；定时任务运行前需由外部流程更新完整的临时凭据。
+
+## 在其他 GitHub Actions 工作流中安装 AutoCert
+
+在 job 的 `steps` 中使用以下示例安装最新 Release，并查看该版本支持的命令行参数：
+
+```yaml
+steps:
+  - uses: tiyee/AutoCert@master
+  - run: AutoCert --help
+```
+
+要固定版本，将 `uses` 写成 `tiyee/AutoCert@v1.0.1`（替换为已发布的 tag），Action 会下载该 tag 的附件。通过分支或提交 SHA 引用时，默认下载 GitHub 标记为 Latest 的 Release。
+
+完整命令见 [example.yml](.github/workflows/example.yml)。先按下节配置邮箱和 DNS、部署两组凭据，使用临时凭据时同时配置对应的 STS Token。在 Actions 页面选择「AutoCert 申请与续期示例」，填写域名和默认平台。首次申请并部署选 `certonly`，检查已有证书并按需续期选 `renew`。DNS 和部署平台可分别覆盖；使用 ESA 或 EdgeOne 时可分别指定站点 ID 和区域。各参数含义见[命令行参数](#命令行参数)。
 
 ## GitHub Actions 部署
 
-仓库提供两个工作流：
+证书部署使用以下两个工作流：
 
 - [.github/workflows/certonly.yml](.github/workflows/certonly.yml)：首次申请并部署，使用 `--certonly`，仅支持手动触发。
 - [.github/workflows/AutoCert.yml](.github/workflows/AutoCert.yml)：后续续期，使用 `--renew`，支持定时检查和手动触发。

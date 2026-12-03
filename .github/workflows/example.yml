@@ -1,0 +1,86 @@
+name: AutoCert 申请与续期示例
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: '续期已有证书选 renew，首次申请并部署选 certonly'
+        type: choice
+        options: [renew, certonly]
+        default: renew
+      domain:
+        description: 证书域名（支持泛域名）
+        required: true
+        type: string
+      platform:
+        description: DNS 验证和证书部署的默认平台
+        type: choice
+        options: [aliyun, tencent, esa, teo]
+        default: aliyun
+      dns_platform:
+        description: DNS 平台覆盖值（aliyun、tencent、esa 或 teo，留空跟随默认平台）
+        type: string
+      cdn_platform:
+        description: 部署平台覆盖值（aliyun、tencent、esa 或 teo，留空跟随默认平台）
+        type: string
+      dns_site_id:
+        description: ESA 或 EdgeOne 的 DNS 站点 ID，留空自动匹配
+        type: string
+      cdn_site_id:
+        description: ESA 或 EdgeOne 的部署站点 ID，留空自动匹配
+        type: string
+      dns_region:
+        description: DNS 平台区域，按需填写
+        type: string
+      cdn_region:
+        description: 部署平台区域，按需填写
+        type: string
+      product:
+        description: 旧命令兼容参数，可留空
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      # @master 安装最新 Release；固定版本时改为已发布的 tag，例如 @v1.0.1。
+      - name: 安装 AutoCert
+        uses: tiyee/AutoCert@master
+
+      - name: 查看当前版本支持的参数
+        run: AutoCert --help
+
+      - name: 申请或续期证书
+        shell: bash
+        env:
+          OPERATION: ${{ inputs.operation }}
+          PLATFORM: ${{ inputs.platform }}
+          DOMAIN: ${{ inputs.domain }}
+          DNS_PLATFORM: ${{ inputs.dns_platform }}
+          CDN_PLATFORM: ${{ inputs.cdn_platform }}
+          DNS_SITE_ID: ${{ inputs.dns_site_id }}
+          CDN_SITE_ID: ${{ inputs.cdn_site_id }}
+          DNS_REGION: ${{ inputs.dns_region }}
+          CDN_REGION: ${{ inputs.cdn_region }}
+          PRODUCT: ${{ inputs.product }}
+          EMAIL: ${{ secrets.EMAIL }}
+          DNS_ACCESS_KEY_ID: ${{ secrets.DNSACCESSKEYID }}
+          DNS_ACCESS_KEY_SECRET: ${{ secrets.DNSACCESSKEYSECRET }}
+          CDN_ACCESS_KEY_ID: ${{ secrets.CDNACCESSKEYID }}
+          CDN_ACCESS_KEY_SECRET: ${{ secrets.CDNACCESSKEYSECRET }}
+          DNS_SECURITY_TOKEN: ${{ secrets.DNSSECURITYTOKEN }}
+          CDN_SECURITY_TOKEN: ${{ secrets.CDNSECURITYTOKEN }}
+        run: |
+          AutoCert "--$OPERATION" \
+            --domain="$DOMAIN" --email="${EMAIL:?请配置 EMAIL}" \
+            --platform="$PLATFORM" --dns-platform="$DNS_PLATFORM" --cdn-platform="$CDN_PLATFORM" \
+            --dns-site-id="$DNS_SITE_ID" --cdn-site-id="$CDN_SITE_ID" \
+            --dns-region="$DNS_REGION" --cdn-region="$CDN_REGION" --product="$PRODUCT" \
+            --dns-access-key-id="${DNS_ACCESS_KEY_ID:?请配置 DNSACCESSKEYID}" \
+            --dns-access-key-secret="${DNS_ACCESS_KEY_SECRET:?请配置 DNSACCESSKEYSECRET}" \
+            --cdn-access-key-id="${CDN_ACCESS_KEY_ID:?请配置 CDNACCESSKEYID}" \
+            --cdn-access-key-secret="${CDN_ACCESS_KEY_SECRET:?请配置 CDNACCESSKEYSECRET}" \
+            --dns-security-token="$DNS_SECURITY_TOKEN" --cdn-security-token="$CDN_SECURITY_TOKEN"

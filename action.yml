@@ -1,0 +1,47 @@
+name: Setup AutoCert
+description: 从 GitHub Release 安装与当前 runner 匹配的 AutoCert，并加入 PATH
+branding:
+  icon: package
+  color: blue
+
+runs:
+  using: composite
+  steps:
+    - name: 安装 AutoCert
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        RELEASE_REPOSITORY: ${{ github.action_repository || github.repository }}
+      run: |
+        set -euo pipefail
+        release_path=latest/download
+        if [[ $ACTION_REF =~ ^v[0-9]+\.[0-9]\.[1-9][0-9]*$ ]]; then
+          release_path="download/$ACTION_REF"
+        fi
+
+        case "$RUNNER_OS/$RUNNER_ARCH" in
+          Linux/X64)     target=linux-amd64 ;;
+          Linux/ARM64)   target=linux-arm64 ;;
+          macOS/X64)     target=darwin-amd64 ;;
+          macOS/ARM64)   target=darwin-arm64 ;;
+          Windows/X64)   target=windows-amd64.exe ;;
+          *) echo "::error::AutoCert 暂无 $RUNNER_OS/$RUNNER_ARCH 的发布附件。"; exit 1 ;;
+        esac
+
+        cd "$RUNNER_TEMP"
+        install_dir=$(mktemp -d AutoCert.XXXXXXXX)
+        cd "$install_dir"
+        binary=AutoCert
+        if [[ $RUNNER_OS == Windows ]]; then binary=AutoCert.exe; fi
+        url="$GITHUB_SERVER_URL/$RELEASE_REPOSITORY/releases/$release_path/AutoCert-$target"
+        curl --fail --silent --show-error --location --retry 3 --output "$binary" "$url"
+        chmod +x "$binary"
+        if [[ $RUNNER_OS == Windows ]]; then
+          cygpath -aw "$PWD" >> "$GITHUB_PATH"
+        else
+          pwd >> "$GITHUB_PATH"
+        fi
+
+    - name: 检查 AutoCert 版本
+      shell: bash
+      run: AutoCert --version
