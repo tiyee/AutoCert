@@ -9,11 +9,17 @@ import (
 )
 
 func Definition() provider.Provider {
-	return provider.Provider{Name: "esa", NewApplier: newApplier, NewDeployer: newDeployer}
+	return provider.Provider{
+		Name:           "esa",
+		ApplyConfiger:  edge.ESAConfiger{},
+		NewApplier:     newApplier,
+		DeployConfiger: edge.ESAConfiger{},
+		NewDeployer:    newDeployer,
+	}
 }
 
 func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
-	client, err := edge.NewESA(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken, cfg.Region, cfg.SiteID)
+	client, err := edge.NewESA(cfg.Options)
 	if err != nil {
 		return nil, err
 	}
@@ -21,7 +27,7 @@ func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
 }
 
 func newDeployer(cfg provider.DeployConfig) (provider.Deployer, error) {
-	client, err := edge.NewESA(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken, cfg.Region, cfg.SiteID)
+	client, err := edge.NewESA(cfg)
 	if err != nil {
 		return nil, err
 	}

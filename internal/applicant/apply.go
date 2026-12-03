@@ -84,8 +84,8 @@ func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provid
 
 func certificateDomains(domain string) []string {
 	domains := []string{domain}
-	if strings.HasPrefix(domain, "*.") {
-		domains = append(domains, strings.TrimPrefix(domain, "*."))
+	if base, ok := strings.CutPrefix(domain, "*."); ok {
+		domains = append(domains, base)
 	}
 	return domains
 }

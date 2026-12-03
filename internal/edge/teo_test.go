@@ -9,6 +9,8 @@ import (
 	"github.com/alibabacloud-go/tea/tea"
 	ssl "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl/v20191205"
 	teo "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo/v20220901"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type teoMock struct {
@@ -66,7 +68,7 @@ func TestTEODNSOwnedRecord(t *testing.T) {
 		return response[teo.DeleteDnsRecordsResponse](`{"Response":{}}`)
 	}}
 	c := &TEO{client: m}
-	r, err := c.CreateTXT(context.Background(), "_acme-challenge.example.com.", "fake-value")
+	r, err := c.CreateTXT(t.Context(), "_acme-challenge.example.com.", "fake-value")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestTEODNSOwnedRecord(t *testing.T) {
 		t.Fatal("cleanup re-discovered zone")
 		return nil
 	}
-	if err = c.DeleteTXT(context.Background(), r); err != nil {
+	if err = c.DeleteTXT(t.Context(), r); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -93,11 +95,11 @@ func TestTEOUploadAndBind(t *testing.T) {
 		return response[teo.ModifyHostsCertificateResponse](`{"Response":{}}`), nil
 	}}
 	c := &TEO{client: m, ssl: upload}
-	certs, err := c.Certificates(context.Background(), "www.example.com")
+	certs, err := c.Certificates(t.Context(), "www.example.com")
 	if err != nil || len(certs) != 1 || certs[0].ID != "bound" {
 		t.Fatalf("%v %v", certs, err)
 	}
-	if err = c.Deploy(context.Background(), "www.example.com", public, key); err != nil {
+	if err = c.Deploy(t.Context(), "www.example.com", public, key); err != nil {
 		t.Fatal(err)
 	}
 	if tea.StringValue(upload.request.CertificatePublicKey) != public || tea.StringValue(upload.request.CertificatePrivateKey) != key {
@@ -106,7 +108,7 @@ func TestTEOUploadAndBind(t *testing.T) {
 	m.bind = func(*teo.ModifyHostsCertificateRequest) (*teo.ModifyHostsCertificateResponse, error) {
 		return nil, errors.New("private-content")
 	}
-	if err = c.Deploy(context.Background(), "www.example.com", public, key); err == nil || strings.Contains(err.Error(), "private-content") {
+	if err = c.Deploy(t.Context(), "www.example.com", public, key); err == nil || strings.Contains(err.Error(), "private-content") {
 		t.Fatal("binding error lost or leaked")
 	}
 	upload.err = errors.New("upload error")
@@ -114,7 +116,7 @@ func TestTEOUploadAndBind(t *testing.T) {
 		t.Fatal("bound after failed upload")
 		return nil, nil
 	}
-	if err = c.Deploy(context.Background(), "www.example.com", public, key); err == nil {
+	if err = c.Deploy(t.Context(), "www.example.com", public, key); err == nil {
 		t.Fatal("upload failure lost")
 	}
 }
@@ -126,38 +128,44 @@ func TestTEOHostPaginationAndPendingCertificate(t *testing.T) {
 			return response[teo.DescribeAccelerationDomainsResponse](`{"Response":{"TotalCount":2,"AccelerationDomains":[{"DomainName":"other.example.com"}]}}`)
 		}
 		rsp := teoHost()
-		rsp.Response.TotalCount = tea.Int64(2)
+		rsp.Response.TotalCount = new(int64(2))
 		return rsp
 	}}
 	c := &TEO{client: m}
-	certs, err := c.Certificates(context.Background(), "www.example.com")
+	certs, err := c.Certificates(t.Context(), "www.example.com")
 	if err != nil || len(certs) != 1 || calls != 2 {
 		t.Fatal("host pagination failed", err)
 	}
 	m.hosts = func(*teo.DescribeAccelerationDomainsRequest) *teo.DescribeAccelerationDomainsResponse {
 		rsp := teoHost()
-		rsp.Response.AccelerationDomains[0].Certificate.List[0].Status = tea.String("processing")
+		rsp.Response.AccelerationDomains[0].Certificate.List[0].Status = new("processing")
 		return rsp
 	}
-	if _, err = c.Certificates(context.Background(), "www.example.com"); err == nil {
+	if _, err = c.Certificates(t.Context(), "www.example.com"); err == nil {
 		t.Fatal("pending deployment treated as missing")
 	}
 	m.zones = func(*teo.DescribeZonesRequest) *teo.DescribeZonesResponse {
 		return response[teo.DescribeZonesResponse](`{"Response":{"TotalCount":1,"Zones":[]}}`)
 	}
-	if _, err = c.site(context.Background(), "example.com", false); err == nil {
+	if _, err = c.site(t.Context(), "example.com", false); err == nil {
 		t.Fatal("incomplete list accepted")
 	}
 }
 func TestTEOClientSTS(t *testing.T) {
-	c, err := NewTEO("fake-id", "fake-secret", "fake-token", "", "zone-one")
+	c, err := NewTEO(provider.Options{
+		AccessKeyId: "fake-id", AccessKeySecret: "fake-secret", SecurityToken: "fake-token",
+		SiteID: "zone-one",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.client.(*teo.Client).GetCredential().GetToken() != "fake-token" || c.ssl.(*ssl.Client).GetCredential().GetToken() != "fake-token" {
 		t.Fatal("STS not passed to both clients")
 	}
-	if _, err = NewTEO("id", "key", "", "", "1"); err == nil {
+	if _, err = NewTEO(provider.Options{
+		AccessKeyId: "id", AccessKeySecret: "key",
+		SiteID: "1",
+	}); err == nil {
 		t.Fatal("invalid zone ID accepted")
 	}
 }
@@ -173,18 +181,18 @@ func TestTEOPreflightRejectsUnusableTarget(t *testing.T) {
 			host := rsp.Response.AccelerationDomains[0]
 			switch state {
 			case "missing":
-				host.DomainName = tea.String("other.example.com")
+				host.DomainName = new("other.example.com")
 			case "pending":
-				host.IdentificationStatus = tea.String("pending")
+				host.IdentificationStatus = new("pending")
 			case "offline":
-				host.DomainStatus = tea.String("offline")
+				host.DomainStatus = new("offline")
 			}
 			return rsp
 		}
-		if err := c.CheckTarget(context.Background(), "www.example.com"); err == nil {
+		if err := c.CheckTarget(t.Context(), "www.example.com"); err == nil {
 			t.Fatalf("%s preflight accepted", state)
 		}
-		if err := c.Deploy(context.Background(), "www.example.com", public, key); err == nil {
+		if err := c.Deploy(t.Context(), "www.example.com", public, key); err == nil {
 			t.Fatalf("%s target deployed", state)
 		}
 	}

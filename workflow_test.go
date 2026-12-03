@@ -164,3 +164,42 @@ func TestOneSidedProviders(t *testing.T) {
 		t.Fatalf("unsupported application: %v", err)
 	}
 }
+
+func TestRenewAutoCreate(t *testing.T) {
+	queryErr := errors.New("query failed")
+	targetErr := errors.New("target unavailable")
+	for _, tc := range []struct {
+		name                    string
+		enabled                 bool
+		certs                   []provider.CertStat
+		searchErr, preflightErr error
+		wantErr                 bool
+		wantChecks, wantIssued  int
+	}{
+		{name: "empty without flag", wantErr: true},
+		{name: "empty with flag", enabled: true, wantChecks: 1, wantIssued: 1},
+		{name: "query failed", enabled: true, searchErr: queryErr, wantErr: true},
+		{name: "preflight failed", enabled: true, preflightErr: targetErr, wantErr: true, wantChecks: 1},
+		{name: "invalid expiry", enabled: true, certs: []provider.CertStat{{}}, wantErr: true},
+		{name: "valid certificate", enabled: true, certs: []provider.CertStat{{LastTime: time.Now().Add(30 * 24 * time.Hour).Unix()}}},
+		{name: "expired certificate", enabled: true, certs: []provider.CertStat{{LastTime: 1}}, wantIssued: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, cfg, a, d := setupFlow(t)
+			cfg.AutoCreate = tc.enabled
+			d.certs, d.searchErr = tc.certs, tc.searchErr
+			checked := &preflightDeployer{fakeDeployer: d, err: tc.preflightErr}
+			w := testWorkflow(t, a, checked)
+			err := w.renew(t.Context(), cfg)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("renew() error = %v, want error %v", err, tc.wantErr)
+			}
+			if tc.searchErr != nil && !errors.Is(err, tc.searchErr) || tc.preflightErr != nil && !errors.Is(err, tc.preflightErr) {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if checked.checks != tc.wantChecks || a.calls != tc.wantIssued || d.deployed != tc.wantIssued {
+				t.Fatalf("preflight/apply/deploy = %d/%d/%d, want %d/%d/%d", checked.checks, a.calls, d.deployed, tc.wantChecks, tc.wantIssued, tc.wantIssued)
+			}
+		})
+	}
+}

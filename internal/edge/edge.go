@@ -35,9 +35,9 @@ func Normalize(name string) (string, error) {
 		return "", fmt.Errorf("empty domain")
 	}
 	wildcard := ""
-	if strings.HasPrefix(name, "*.") {
+	if base, ok := strings.CutPrefix(name, "*."); ok {
 		wildcard = "*."
-		name = strings.TrimPrefix(name, "*.")
+		name = base
 	}
 	ascii, err := idna.ToASCII(name)
 	if err != nil {
@@ -49,7 +49,7 @@ func Normalize(name string) (string, error) {
 	if len(ascii) > 253 {
 		return "", fmt.Errorf("invalid domain length")
 	}
-	for _, label := range strings.Split(ascii, ".") {
+	for label := range strings.SplitSeq(ascii, ".") {
 		if len(label) == 0 || len(label) > 63 {
 			return "", fmt.Errorf("invalid DNS label")
 		}
@@ -149,13 +149,11 @@ func apiError(action string, err error) error {
 	}
 	code := "transport"
 	var modern interface{ GetCode() *string }
-	var ali *tea.SDKError
-	var tc *tcerrors.TencentCloudSDKError
 	if errors.As(err, &modern) {
 		code = tea.StringValue(modern.GetCode())
-	} else if errors.As(err, &ali) {
+	} else if ali, ok := errors.AsType[*tea.SDKError](err); ok {
 		code = tea.StringValue(ali.Code)
-	} else if errors.As(err, &tc) {
+	} else if tc, ok := errors.AsType[*tcerrors.TencentCloudSDKError](err); ok {
 		code = tc.Code
 	}
 	return fmt.Errorf("%s failed (%s)", action, code)

@@ -13,17 +13,26 @@ type workflow struct{ registry *provider.Registry }
 
 var defaultWorkflow = workflow{registry: builtin.NewRegistry()}
 
-func (w workflow) applier(cfg config.Config) (provider.Applier, error) {
-	return w.registry.Applier(cfg.ApplyPlatform, provider.ApplyConfig{
+func applyConfig(cfg config.Config) provider.ApplyConfig {
+	return provider.ApplyConfig{
 		ICredentials: cfg.DNSCredentials, Region: cfg.DNSRegion, SiteID: cfg.DNSSiteID,
 		Nameservers: []string{"1.1.1.1", "8.8.8.8"},
-	})
+	}
+}
+
+func deployConfig(cfg config.Config) provider.DeployConfig {
+	return provider.DeployConfig{
+		ICredentials: cfg.CertCredentials, Region: cfg.DeployRegion, SiteID: cfg.DeploySiteID,
+		Extra: cfg.Extra,
+	}
+}
+
+func (w workflow) applier(cfg config.Config) (provider.Applier, error) {
+	return w.registry.Applier(cfg.ApplyPlatform, applyConfig(cfg))
 }
 
 func (w workflow) deployer(cfg config.Config) (provider.Deployer, error) {
-	return w.registry.Deployer(cfg.DeployPlatform, provider.DeployConfig{
-		ICredentials: cfg.CertCredentials, Region: cfg.DeployRegion, SiteID: cfg.DeploySiteID,
-	})
+	return w.registry.Deployer(cfg.DeployPlatform, deployConfig(cfg))
 }
 
 func apply(ctx context.Context, cfg config.Config, a provider.Applier) (*provider.Certificate, error) {

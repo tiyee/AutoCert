@@ -22,6 +22,9 @@ func (w workflow) renew(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	if cfg.AutoCreate && len(certs) == 0 {
+		return w.certOnly(ctx, cfg)
+	}
 	selectCert := provider.LatestCertificate
 	if selector, ok := sslClient.(provider.RenewalSelector); ok {
 		selectCert = selector.SelectRenewalCertificate

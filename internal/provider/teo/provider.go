@@ -9,11 +9,17 @@ import (
 )
 
 func Definition() provider.Provider {
-	return provider.Provider{Name: "teo", NewApplier: newApplier, NewDeployer: newDeployer}
+	return provider.Provider{
+		Name:           "teo",
+		ApplyConfiger:  edge.TEOConfiger{},
+		NewApplier:     newApplier,
+		DeployConfiger: edge.TEOConfiger{},
+		NewDeployer:    newDeployer,
+	}
 }
 
 func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
-	client, err := edge.NewTEO(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken, cfg.Region, cfg.SiteID)
+	client, err := edge.NewTEO(cfg.Options)
 	if err != nil {
 		return nil, err
 	}
@@ -21,11 +27,11 @@ func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
 }
 
 func newDeployer(cfg provider.DeployConfig) (provider.Deployer, error) {
-	client, err := edge.NewTEO(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken, cfg.Region, cfg.SiteID)
+	client, err := edge.NewTEO(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &deployer{Deployer: edge.Deployer{Client: client}}, nil
+	return &deployer{Client: client}, nil
 }
 
 type deployer struct{ edge.Deployer }

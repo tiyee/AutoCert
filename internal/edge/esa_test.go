@@ -1,12 +1,13 @@
 package edge
 
 import (
-	"context"
 	"testing"
 
 	esa "github.com/alibabacloud-go/esa-20240910/v3/client"
 	"github.com/alibabacloud-go/tea/dara"
 	"github.com/alibabacloud-go/tea/tea"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type esaMock struct {
@@ -63,11 +64,11 @@ func TestESADNSPaginationAndOwnedID(t *testing.T) {
 		return response[esa.DeleteRecordResponse](`{"StatusCode":200,"Body":{}}`)
 	}}
 	e := &ESA{client: m}
-	record, err := e.CreateTXT(context.Background(), "_acme-challenge.sub.example.com.", "fake-validation")
+	record, err := e.CreateTXT(t.Context(), "_acme-challenge.sub.example.com.", "fake-validation")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.DeleteTXT(context.Background(), record); err != nil {
+	if err = e.DeleteTXT(t.Context(), record); err != nil {
 		t.Fatal(err)
 	}
 	if pages != 2 {
@@ -82,7 +83,7 @@ func TestESASearchAndUpdate(t *testing.T) {
 		}
 		return response[esa.ListCertificatesByRecordResponse](`{"StatusCode":200,"Body":{"Result":[{"RecordName":"www.example.com","Count":1,"Certificates":[{"Id":"own","Name":"AutoCert-www.example.com","Type":"upload","Status":"OK","NotAfter":"wrong-unzoned-time"}]}]}}`)
 	}, get: func(*esa.GetCertificateRequest) *esa.GetCertificateResponse {
-		return &esa.GetCertificateResponse{StatusCode: tea.Int32(200), Body: &esa.GetCertificateResponseBody{Certificate: tea.String(public)}}
+		return &esa.GetCertificateResponse{StatusCode: new(int32(200)), Body: &esa.GetCertificateResponseBody{Certificate: new(public)}}
 	}, set: func(r *esa.SetCertificateRequest) *esa.SetCertificateResponse {
 		if tea.StringValue(r.Id) != "own" || tea.StringValue(r.Type) != "upload" || tea.StringValue(r.Certificate) != public || tea.StringValue(r.PrivateKey) != key {
 			t.Fatal("certificate update request mismatch")
@@ -90,27 +91,30 @@ func TestESASearchAndUpdate(t *testing.T) {
 		return response[esa.SetCertificateResponse](`{"StatusCode":200,"Body":{"Id":"own"}}`)
 	}}
 	e := &ESA{client: m}
-	certs, err := e.Certificates(context.Background(), "www.example.com")
+	certs, err := e.Certificates(t.Context(), "www.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(certs) != 1 || !certs[0].Expires.Equal(end) {
 		t.Fatal("expiry not read from PEM")
 	}
-	if err = e.Deploy(context.Background(), "www.example.com", public, key); err != nil {
+	if err = e.Deploy(t.Context(), "www.example.com", public, key); err != nil {
 		t.Fatal(err)
 	}
 }
 func TestESAInvalidPages(t *testing.T) {
 	for _, rsp := range []*esa.ListSitesResponse{nil, response[esa.ListSitesResponse](`{"StatusCode":500,"Body":{}}`), response[esa.ListSitesResponse](`{"StatusCode":200,"Body":{"TotalCount":1,"Sites":[]}}`)} {
 		e := &ESA{client: &esaMock{list: func(*esa.ListSitesRequest) *esa.ListSitesResponse { return rsp }}}
-		if _, err := e.site(context.Background(), "example.com", false); err == nil {
+		if _, err := e.site(t.Context(), "example.com", false); err == nil {
 			t.Fatal("invalid page accepted")
 		}
 	}
 }
 func TestESAClientSTS(t *testing.T) {
-	e, err := NewESA("fake-id", "fake-secret", "fake-token", "ap-southeast-1", "001")
+	e, err := NewESA(provider.Options{
+		AccessKeyId: "fake-id", AccessKeySecret: "fake-secret", SecurityToken: "fake-token",
+		Region: "ap-southeast-1", SiteID: "001",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +129,10 @@ func TestESAClientSTS(t *testing.T) {
 	if tea.StringValue(client.Endpoint) != "esa.ap-southeast-1.aliyuncs.com" {
 		t.Fatal("incorrect endpoint")
 	}
-	if _, err = NewESA("id", "key", "", "", "invalid"); err == nil {
+	if _, err = NewESA(provider.Options{
+		AccessKeyId: "id", AccessKeySecret: "key",
+		SiteID: "invalid",
+	}); err == nil {
 		t.Fatal("invalid ID accepted")
 	}
 }
@@ -136,7 +143,7 @@ func TestESASANChangeCreatesDistinctCertificate(t *testing.T) {
 	m := &esaMock{list: func(*esa.ListSitesRequest) *esa.ListSitesResponse { return esaSites() }, matches: func(*esa.ListCertificatesByRecordRequest) *esa.ListCertificatesByRecordResponse {
 		return response[esa.ListCertificatesByRecordResponse](`{"StatusCode":200,"Body":{"Result":[{"RecordName":"www.example.com","Certificates":[{"Id":"shared","Name":"AutoCert-www.example.com","Type":"upload"}]}]}}`)
 	}, get: func(*esa.GetCertificateRequest) *esa.GetCertificateResponse {
-		return &esa.GetCertificateResponse{StatusCode: tea.Int32(200), Body: &esa.GetCertificateResponseBody{Certificate: tea.String(old)}}
+		return &esa.GetCertificateResponse{StatusCode: new(int32(200)), Body: &esa.GetCertificateResponseBody{Certificate: new(old)}}
 	}, set: func(r *esa.SetCertificateRequest) *esa.SetCertificateResponse {
 		if tea.StringValue(r.Id) != "" || tea.StringValue(r.Name) == "AutoCert-www.example.com" {
 			t.Fatal("SAN change overwrote shared certificate or reused conflicting name")
@@ -144,7 +151,7 @@ func TestESASANChangeCreatesDistinctCertificate(t *testing.T) {
 		return response[esa.SetCertificateResponse](`{"StatusCode":200,"Body":{"Id":"new"}}`)
 	}}
 	e := &ESA{client: m}
-	if err := e.Deploy(context.Background(), "www.example.com", public, key); err != nil {
+	if err := e.Deploy(t.Context(), "www.example.com", public, key); err != nil {
 		t.Fatal(err)
 	}
 }

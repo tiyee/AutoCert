@@ -58,7 +58,12 @@ runs:
           renew|certonly) ;;
           *) echo "::error::AUTOCERT_OPERATION 仅支持 renew 或 certonly"; exit 1 ;;
         esac
-        AutoCert "--$AUTOCERT_OPERATION" --domain="${DOMAIN:?请配置 DOMAIN}" --email="${EMAIL:?请配置 EMAIL}" --product="${PRODUCT-cdn}" \
+        extra_args=()
+        if [[ $AUTOCERT_OPERATION == renew && ${AUTO_CREATE:-false} == true ]]; then
+          extra_args+=(--auto-create)
+        fi
+        if [[ -n ${EXTRA:-} ]]; then extra_args+=("--extra=$EXTRA"); fi
+        AutoCert "${extra_args[@]}" "--$AUTOCERT_OPERATION" --domain="${DOMAIN:?请配置 DOMAIN}" --email="${EMAIL:?请配置 EMAIL}" --product="${PRODUCT-cdn}" \
           --platform="${PLATFORM:-aliyun}" --dns-platform="${DNS_PLATFORM:-}" --cdn-platform="${CDN_PLATFORM:-}" \
           --dns-site-id="${DNS_SITE_ID:-}" --cdn-site-id="${CDN_SITE_ID:-}" \
           --dns-region="${DNS_REGION:-}" --cdn-region="${CDN_REGION:-}" \

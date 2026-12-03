@@ -11,6 +11,8 @@ import (
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	ssl "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl/v20191205"
 	teo "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo/v20220901"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type teoAPI interface {
@@ -29,32 +31,44 @@ type TEO struct {
 	SiteID string
 }
 
-func NewTEO(id, secret, token, region, siteID string) (*TEO, error) {
-	if siteID != "" && (!strings.HasPrefix(siteID, "zone-") || len(siteID) <= 5) {
-		return nil, fmt.Errorf("TEO site ID must be a zone-* ID")
+type TEOConfiger struct{ provider.AccessKeyConfiger }
+
+func (c TEOConfiger) Configure(cfg *provider.Options) error {
+	if err := c.AccessKeyConfiger.Configure(cfg); err != nil {
+		return err
 	}
-	cred := common.NewTokenCredential(id, secret, token)
+	if cfg.SiteID != "" && (!strings.HasPrefix(cfg.SiteID, "zone-") || len(cfg.SiteID) <= 5) {
+		return fmt.Errorf("TEO site ID must be a zone-* ID")
+	}
+	return nil
+}
+
+func NewTEO(cfg provider.Options) (*TEO, error) {
+	if err := (TEOConfiger{}).Configure(&cfg); err != nil {
+		return nil, err
+	}
+	cred := common.NewTokenCredential(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken)
 	cpf := profile.NewClientProfile()
 	cpf.HttpProfile.ReqTimeout = 100
 	cpf.HttpProfile.Endpoint = "teo.tencentcloudapi.com"
-	client, err := teo.NewClient(cred, region, cpf)
+	client, err := teo.NewClient(cred, cfg.Region, cpf)
 	if err != nil {
 		return nil, apiError("TEO client", err)
 	}
 	sp := profile.NewClientProfile()
 	sp.HttpProfile.ReqTimeout = 100
-	sc, err := ssl.NewClient(cred, region, sp)
+	sc, err := ssl.NewClient(cred, cfg.Region, sp)
 	if err != nil {
 		return nil, apiError("SSL client", err)
 	}
-	return &TEO{client: client, ssl: sc, SiteID: siteID}, nil
+	return &TEO{client: client, ssl: sc, SiteID: cfg.SiteID}, nil
 }
 func (t *TEO) site(ctx context.Context, domain string, dns bool) (Site, error) {
 	var sites []Site
 	for offset := int64(0); ; {
 		req := teo.NewDescribeZonesRequest()
-		req.Offset = tea.Int64(offset)
-		req.Limit = tea.Int64(100)
+		req.Offset = new(offset)
+		req.Limit = new(int64(100))
 		rsp, err := t.client.DescribeZonesWithContext(ctx, req)
 		if err != nil {
 			return Site{}, apiError("TEO DescribeZones", err)
@@ -88,11 +102,11 @@ func (t *TEO) CreateTXT(ctx context.Context, fqdn, value string) (Record, error)
 		return Record{}, err
 	}
 	req := teo.NewCreateDnsRecordRequest()
-	req.ZoneId = tea.String(site.ID)
-	req.Name = tea.String(fqdn)
-	req.Type = tea.String("TXT")
-	req.Content = tea.String(value)
-	req.TTL = tea.Int64(60)
+	req.ZoneId = new(site.ID)
+	req.Name = new(fqdn)
+	req.Type = new("TXT")
+	req.Content = new(value)
+	req.TTL = new(int64(60))
 	rsp, err := t.client.CreateDnsRecordWithContext(ctx, req)
 	if err != nil {
 		return Record{}, apiError("TEO CreateDnsRecord", err)
@@ -107,8 +121,8 @@ func (t *TEO) DeleteTXT(ctx context.Context, record Record) error {
 		return fmt.Errorf("invalid TEO record handle")
 	}
 	req := teo.NewDeleteDnsRecordsRequest()
-	req.ZoneId = tea.String(record.Zone)
-	req.RecordIds = []*string{tea.String(record.ID)}
+	req.ZoneId = new(record.Zone)
+	req.RecordIds = []*string{new(record.ID)}
 	rsp, err := t.client.DeleteDnsRecordsWithContext(ctx, req)
 	if err != nil {
 		return apiError("TEO DeleteDnsRecords", err)
@@ -122,9 +136,9 @@ func (t *TEO) host(ctx context.Context, site Site, domain string) (*teo.Accelera
 	var found *teo.AccelerationDomain
 	for offset := int64(0); ; {
 		req := teo.NewDescribeAccelerationDomainsRequest()
-		req.ZoneId = tea.String(site.ID)
-		req.Offset = tea.Int64(offset)
-		req.Limit = tea.Int64(100)
+		req.ZoneId = new(site.ID)
+		req.Offset = new(offset)
+		req.Limit = new(int64(100))
 		rsp, err := t.client.DescribeAccelerationDomainsWithContext(ctx, req)
 		if err != nil {
 			return nil, apiError("TEO DescribeAccelerationDomains", err)
@@ -222,9 +236,9 @@ func (t *TEO) Deploy(ctx context.Context, domain, public, private string) error 
 		return err
 	}
 	req := ssl.NewUploadCertificateRequest()
-	req.CertificatePublicKey = tea.String(public)
-	req.CertificatePrivateKey = tea.String(private)
-	req.Alias = tea.String(certificateName(domain, cert.DNSNames))
+	req.CertificatePublicKey = new(public)
+	req.CertificatePrivateKey = new(private)
+	req.Alias = new(certificateName(domain, cert.DNSNames))
 	upload, err := t.ssl.UploadCertificateWithContext(ctx, req)
 	if err != nil {
 		return apiError("SSL UploadCertificate", err)
@@ -233,9 +247,9 @@ func (t *TEO) Deploy(ctx context.Context, domain, public, private string) error 
 		return fmt.Errorf("SSL returned no certificate ID")
 	}
 	bind := teo.NewModifyHostsCertificateRequest()
-	bind.ZoneId = tea.String(site.ID)
-	bind.Hosts = []*string{tea.String(domain)}
-	bind.Mode = tea.String("sslcert")
+	bind.ZoneId = new(site.ID)
+	bind.Hosts = []*string{new(domain)}
+	bind.Mode = new("sslcert")
 	bind.ServerCertInfo = []*teo.ServerCertInfo{{CertId: upload.Response.CertificateId}}
 	rsp, err := t.client.ModifyHostsCertificateWithContext(ctx, bind)
 	if err != nil {

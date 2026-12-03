@@ -3,17 +3,20 @@ module github.com/tiyee/AutoCert
 go 1.27
 
 require (
+	github.com/alibabacloud-go/alb-20200616/v2 v2.3.2
+	github.com/alibabacloud-go/cas-20200407/v4 v4.7.5
 	github.com/alibabacloud-go/cdn-20180510/v5 v5.2.2
 	github.com/alibabacloud-go/darabonba-openapi/v2 v2.2.6
-	github.com/alibabacloud-go/esa-20240910/v3 v3.14.2
+	github.com/alibabacloud-go/esa-20240910/v3 v3.14.3
+	github.com/alibabacloud-go/slb-20140515/v4 v4.0.14
 	github.com/alibabacloud-go/tea v1.5.4
 	github.com/alibabacloud-go/tea-utils/v2 v2.0.10
 	github.com/go-acme/alidns-20150109/v4 v4.7.0
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/go-acme/tencentclouddnspod v1.3.131
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.225
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.226
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl v1.3.206
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo v1.3.223
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo v1.3.226
 	golang.org/x/net v0.63.0
 )
 

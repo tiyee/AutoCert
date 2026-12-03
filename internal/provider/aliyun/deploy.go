@@ -25,8 +25,8 @@ type AliyunCdn struct {
 
 func newDeployer(cfg provider.DeployConfig) (provider.Deployer, error) {
 	client, err := cdn20180510.NewClient(&openapi.Config{
-		AccessKeyId: tea.String(cfg.AccessKeyId), AccessKeySecret: tea.String(cfg.AccessKeySecret),
-		SecurityToken: tea.String(cfg.SecurityToken), Endpoint: tea.String("cdn.aliyuncs.com"),
+		AccessKeyId: new(cfg.AccessKeyId), AccessKeySecret: new(cfg.AccessKeySecret),
+		SecurityToken: new(cfg.SecurityToken), Endpoint: new("cdn.aliyuncs.com"),
 	})
 	if err != nil {
 		return nil, err
@@ -40,13 +40,13 @@ func (a *AliyunCdn) Deploy(ctx context.Context, domain string, cert *provider.Ce
 	}
 	certName := fmt.Sprintf("%s-%s", domain, time.Now().Format(time.DateTime))
 	setCdnDomainSSLCertificateRequest := &cdn20180510.SetCdnDomainSSLCertificateRequest{
-		DomainName:  tea.String(domain),
-		CertName:    tea.String(certName),
-		CertType:    tea.String("upload"),
-		SSLProtocol: tea.String("on"),
-		SSLPub:      tea.String(cert.Certificate),
-		SSLPri:      tea.String(cert.PrivateKey),
-		CertRegion:  tea.String("cn-hangzhou"),
+		DomainName:  new(domain),
+		CertName:    new(certName),
+		CertType:    new("upload"),
+		SSLProtocol: new("on"),
+		SSLPub:      new(cert.Certificate),
+		SSLPri:      new(cert.PrivateKey),
+		CertRegion:  new("cn-hangzhou"),
 	}
 
 	runtime := &util.RuntimeOptions{}
@@ -69,7 +69,7 @@ func (a *AliyunCdn) Search(ctx context.Context, domain string) ([]provider.CertS
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	resp, err := a.client.DescribeDomainCertificateInfoWithOptions(&cdn20180510.DescribeDomainCertificateInfoRequest{DomainName: tea.String(domain)}, &util.RuntimeOptions{})
+	resp, err := a.client.DescribeDomainCertificateInfoWithOptions(&cdn20180510.DescribeDomainCertificateInfoRequest{DomainName: new(domain)}, &util.RuntimeOptions{})
 	if err != nil {
 		return nil, err
 	}

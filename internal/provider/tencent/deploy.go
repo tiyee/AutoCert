@@ -36,8 +36,8 @@ func (t *Tencent) Deploy(ctx context.Context, domain string, cert *provider.Cert
 		return "", err
 	}
 	req := ssl.NewUploadCertificateRequest()
-	req.CertificatePublicKey = tea.String(cert.Certificate)
-	req.CertificatePrivateKey = tea.String(cert.PrivateKey)
+	req.CertificatePublicKey = new(cert.Certificate)
+	req.CertificatePrivateKey = new(cert.PrivateKey)
 
 	rsp, err := t.client.UploadCertificateWithContext(ctx, req)
 	if err != nil {
@@ -52,12 +52,12 @@ func (t *Tencent) Deploy(ctx context.Context, domain string, cert *provider.Cert
 func (t *Tencent) Search(ctx context.Context, domain string) ([]provider.CertStat, error) {
 	req := ssl.NewDescribeCertificatesRequest()
 	// 搜索关键词不保证匹配泛域名或 SAN，完整分页后按覆盖关系过滤。
-	req.Limit = tea.Uint64(100)
-	req.ExpirationSort = tea.String("DESC")
-	req.CertificateType = tea.String("SVR")
+	req.Limit = new(uint64(100))
+	req.ExpirationSort = new("DESC")
+	req.CertificateType = new("SVR")
 	var results []provider.CertStat
 	for offset := uint64(0); ; {
-		req.Offset = tea.Uint64(offset)
+		req.Offset = new(offset)
 		rsp, err := t.client.DescribeCertificatesWithContext(ctx, req)
 		if err != nil {
 			return nil, err

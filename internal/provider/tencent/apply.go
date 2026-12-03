@@ -17,7 +17,13 @@ import (
 )
 
 func Definition() provider.Provider {
-	return provider.Provider{Name: "tencent", NewApplier: newApplier, NewDeployer: newDeployer}
+	return provider.Provider{
+		Name:           "tencent",
+		ApplyConfiger:  provider.AccessKeyConfiger{},
+		NewApplier:     newApplier,
+		DeployConfiger: provider.AccessKeyConfiger{},
+		NewDeployer:    newDeployer,
+	}
 }
 
 type dnsStore struct{ client *dnspod.Client }
@@ -36,12 +42,12 @@ func (s *dnsStore) CreateTXT(ctx context.Context, fqdn, value string) (applicant
 		return applicant.Record{}, err
 	}
 	req := dnspod.NewCreateRecordRequest()
-	req.Domain = common.StringPtr(zone)
-	req.SubDomain = common.StringPtr(rr)
-	req.RecordType = common.StringPtr("TXT")
-	req.RecordLine = common.StringPtr("默认")
-	req.Value = common.StringPtr(value)
-	req.TTL = common.Uint64Ptr(600)
+	req.Domain = new(zone)
+	req.SubDomain = new(rr)
+	req.RecordType = new("TXT")
+	req.RecordLine = new("默认")
+	req.Value = new(value)
+	req.TTL = new(uint64(600))
 	rsp, err := dnspod.CreateRecordWithContext(ctx, s.client, req)
 	if err != nil {
 		return applicant.Record{}, tencentDNSError("create", err)
@@ -58,11 +64,10 @@ func (s *dnsStore) DeleteTXT(ctx context.Context, record applicant.Record) error
 		return err
 	}
 	req := dnspod.NewDeleteRecordRequest()
-	req.Domain = common.StringPtr(record.Zone)
-	req.RecordId = common.Uint64Ptr(id)
+	req.Domain = new(record.Zone)
+	req.RecordId = new(id)
 	rsp, err := dnspod.DeleteRecordWithContext(ctx, s.client, req)
-	var sdkErr *sdkerrors.TencentCloudSDKError
-	if errors.As(err, &sdkErr) && sdkErr.Code == "ResourceNotFound.NoDataOfRecord" {
+	if sdkErr, ok := errors.AsType[*sdkerrors.TencentCloudSDKError](err); ok && sdkErr.Code == "ResourceNotFound.NoDataOfRecord" {
 		return nil
 	}
 	if err == nil && (rsp == nil || rsp.Response == nil) {
@@ -75,8 +80,7 @@ func tencentDNSError(operation string, err error) error {
 	if err == nil {
 		return nil
 	}
-	var sdkErr *sdkerrors.TencentCloudSDKError
-	if errors.As(err, &sdkErr) {
+	if sdkErr, ok := errors.AsType[*sdkerrors.TencentCloudSDKError](err); ok {
 		return fmt.Errorf("Tencent DNS %s failed (%s)", operation, sdkErr.Code)
 	}
 	return fmt.Errorf("Tencent DNS %s failed (%T)", operation, err)

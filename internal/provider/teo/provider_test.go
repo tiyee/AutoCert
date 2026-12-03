@@ -3,12 +3,11 @@ package teo
 import (
 	"testing"
 
-	"github.com/tiyee/AutoCert/internal/config"
 	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 func TestTEORenewsEarliestBoundCertificate(t *testing.T) {
-	d, err := newDeployer(provider.DeployConfig{ICredentials: config.ICredentials{AccessKeyId: "fake-id", AccessKeySecret: "fake-key"}})
+	d, err := newDeployer(provider.DeployConfig{AccessKeyId: "fake-id", AccessKeySecret: "fake-key"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func (f *fakeTencentAPI) UploadCertificateWithContext(_ context.Context, req *ss
 	if tea.StringValue(req.CertificatePublicKey) != "fake-cert" || tea.StringValue(req.CertificatePrivateKey) != "fake-key" {
 		return nil, errors.New("wrong certificate")
 	}
-	return &ssl.UploadCertificateResponse{Response: &ssl.UploadCertificateResponseParams{CertificateId: tea.String("upload-id")}}, nil
+	return &ssl.UploadCertificateResponse{Response: &ssl.UploadCertificateResponseParams{CertificateId: new("upload-id")}}, nil
 }
 func (f *fakeTencentAPI) DescribeCertificatesWithContext(_ context.Context, req *ssl.DescribeCertificatesRequest) (*ssl.DescribeCertificatesResponse, error) {
 	if tea.Uint64Value(req.Offset) != uint64(f.calls) {
@@ -32,16 +32,16 @@ func (f *fakeTencentAPI) DescribeCertificatesWithContext(_ context.Context, req 
 	return rsp, nil
 }
 func tencentPage(total uint64, certs ...*ssl.Certificates) *ssl.DescribeCertificatesResponse {
-	return &ssl.DescribeCertificatesResponse{Response: &ssl.DescribeCertificatesResponseParams{TotalCount: tea.Uint64(total), Certificates: certs}}
+	return &ssl.DescribeCertificatesResponse{Response: &ssl.DescribeCertificatesResponseParams{TotalCount: new(total), Certificates: certs}}
 }
 func TestTencentSearchPaginationAndFiltering(t *testing.T) {
 	f := &fakeTencentAPI{pages: []*ssl.DescribeCertificatesResponse{
-		tencentPage(3, &ssl.Certificates{Domain: tea.String("notexample.com"), Status: tea.Uint64(1)}),
-		tencentPage(3, &ssl.Certificates{Domain: tea.String("*.example.com"), Status: tea.Uint64(1), CertEndTime: tea.String("2026-11-01 08:00:00")}),
-		tencentPage(3, &ssl.Certificates{Domain: tea.String("www.example.com"), Status: tea.Uint64(10)}),
+		tencentPage(3, &ssl.Certificates{Domain: new("notexample.com"), Status: new(uint64(1))}),
+		tencentPage(3, &ssl.Certificates{Domain: new("*.example.com"), Status: new(uint64(1)), CertEndTime: new("2026-11-01 08:00:00")}),
+		tencentPage(3, &ssl.Certificates{Domain: new("www.example.com"), Status: new(uint64(10))}),
 	}}
 	d := &Tencent{client: f}
-	certs, err := d.Search(context.Background(), "www.example.com")
+	certs, err := d.Search(t.Context(), "www.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,9 +53,9 @@ func TestTencentSearchPaginationAndFiltering(t *testing.T) {
 	}
 }
 func TestTencentSearchInvalidResponses(t *testing.T) {
-	for _, rsp := range []*ssl.DescribeCertificatesResponse{nil, {Response: &ssl.DescribeCertificatesResponseParams{}}, tencentPage(1), tencentPage(1, &ssl.Certificates{Domain: tea.String("example.com"), Status: tea.Uint64(1)})} {
+	for _, rsp := range []*ssl.DescribeCertificatesResponse{nil, {Response: &ssl.DescribeCertificatesResponseParams{}}, tencentPage(1), tencentPage(1, &ssl.Certificates{Domain: new("example.com"), Status: new(uint64(1))})} {
 		d := &Tencent{client: &fakeTencentAPI{pages: []*ssl.DescribeCertificatesResponse{rsp}}}
-		if _, err := d.Search(context.Background(), "example.com"); err == nil {
+		if _, err := d.Search(t.Context(), "example.com"); err == nil {
 			t.Fatal("invalid response accepted")
 		}
 	}

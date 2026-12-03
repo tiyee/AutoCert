@@ -21,7 +21,7 @@ on:
         description: DNS 平台覆盖值（aliyun、tencent、esa 或 teo，留空跟随默认平台）
         type: string
       cdn_platform:
-        description: 部署平台覆盖值（aliyun、tencent、esa 或 teo，留空跟随默认平台）
+        description: 部署平台（aliyun、tencent、esa、teo、clb/slb 或 alb，留空跟随默认平台）
         type: string
       dns_site_id:
         description: ESA 或 EdgeOne 的 DNS 站点 ID，留空自动匹配
@@ -34,6 +34,9 @@ on:
         type: string
       cdn_region:
         description: 部署平台区域，按需填写
+        type: string
+      extra:
+        description: 部署附加参数，例如 load-balancer-id=lb-xxxxx,listener-port=443
         type: string
       product:
         description: 旧命令兼容参数，可留空
@@ -58,6 +61,7 @@ jobs:
           CDN_SITE_ID: ${{ inputs.cdn_site_id }}
           DNS_REGION: ${{ inputs.dns_region }}
           CDN_REGION: ${{ inputs.cdn_region }}
+          EXTRA: ${{ inputs.extra }}
           PRODUCT: ${{ inputs.product }}
           EMAIL: ${{ secrets.EMAIL }}
           DNS_ACCESS_KEY_ID: ${{ secrets.DNSACCESSKEYID }}

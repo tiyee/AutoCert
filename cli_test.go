@@ -2,6 +2,7 @@ package AutoCert
 
 import (
 	"flag"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -12,14 +13,14 @@ import (
 func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 	oldArgs, oldCfg := os.Args, Cfg
 	oldDomain, oldEmail, oldVersion, oldRenew := *domain, *email, *version, *renew
-	oldCertOnly := *certOnly
+	oldCertOnly, oldAutoCreate := *certOnly, *autoCreate
 	oldPlatform, oldDNS, oldCDN := *platform, *dnsPlatform, *cdnPlatform
 	oldApply, oldDeploy, oldLegacyDeploy := *applyPlatform, *deployPlatform, *legacyDeployPlatform
 	oldName, oldHandling := flag.CommandLine.Name(), flag.CommandLine.ErrorHandling()
 	t.Cleanup(func() {
 		os.Args, Cfg = oldArgs, oldCfg
 		*domain, *email, *version, *renew = oldDomain, oldEmail, oldVersion, oldRenew
-		*certOnly = oldCertOnly
+		*certOnly, *autoCreate = oldCertOnly, oldAutoCreate
 		*platform, *dnsPlatform, *cdnPlatform = oldPlatform, oldDNS, oldCDN
 		*applyPlatform, *deployPlatform, *legacyDeployPlatform = oldApply, oldDeploy, oldLegacyDeploy
 		flag.CommandLine.Init(oldName, oldHandling)
@@ -30,6 +31,7 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 		args                  []string
 		want                  bool
 		wantApply, wantDeploy string
+		wantAutoCreate        bool
 	}{
 		{name: "missing domain and email"},
 		{name: "missing email", args: []string{"--domain=example.invalid"}},
@@ -39,6 +41,7 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 		{name: "unknown flag", args: []string{"--unknown-option"}},
 		{name: "invalid flag value", args: []string{"--certonly=invalid"}},
 		{name: "valid", want: true, wantApply: "aliyun", wantDeploy: "aliyun"},
+		{name: "renew with auto-create", args: []string{"--renew", "--auto-create"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantAutoCreate: true},
 		{name: "shared platform", args: []string{"--platform=esa"}, want: true, wantApply: "esa", wantDeploy: "esa"},
 		{name: "legacy split", args: []string{"--dns-platform=tencent", "--cdn-platform=teo"}, want: true, wantApply: "tencent", wantDeploy: "teo"},
 		{name: "explicit platforms", args: []string{"--dns-platform=esa", "--deploy-platform=teo"}, want: true, wantApply: "esa", wantDeploy: "teo"},
@@ -52,7 +55,7 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			*domain, *email, *version = "", "", false
-			*certOnly = false
+			*certOnly, *autoCreate = false, false
 			*platform, *dnsPlatform, *cdnPlatform = "aliyun", "", ""
 			*applyPlatform, *deployPlatform, *legacyDeployPlatform = "", "", ""
 			os.Args = append([]string{"autocert"}, tc.args...)
@@ -61,6 +64,9 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 			}
 			if got := InitCLI(); got != tc.want {
 				t.Fatalf("InitCLI() = %v, want %v", got, tc.want)
+			}
+			if tc.want && Cfg.AutoCreate != tc.wantAutoCreate {
+				t.Fatalf("AutoCreate = %v, want %v", Cfg.AutoCreate, tc.wantAutoCreate)
 			}
 			if tc.want && (Cfg.ApplyPlatform != tc.wantApply || Cfg.DeployPlatform != tc.wantDeploy) {
 				t.Fatalf("resolved platforms = (%q, %q), want (%q, %q)", Cfg.ApplyPlatform, Cfg.DeployPlatform, tc.wantApply, tc.wantDeploy)
@@ -129,6 +135,60 @@ func TestDeploymentFlagAliases(t *testing.T) {
 			credentials := config.ICredentials{AccessKeyId: want + "access-key-id", AccessKeySecret: want + "access-key-secret", SecurityToken: want + "security-token"}
 			if Cfg.DeploySiteID != want+"site-id" || Cfg.DeployRegion != want+"region" || Cfg.CertCredentials != credentials {
 				t.Fatal("incorrect deployment option mapping")
+			}
+		})
+	}
+}
+
+func TestCLIValidatesSelectedProviderForEachRole(t *testing.T) {
+	oldCfg := Cfg
+	t.Cleanup(func() { Cfg = oldCfg })
+	keys := config.ICredentials{AccessKeyId: "fake-id", AccessKeySecret: "fake-secret"}
+	Cfg = config.Config{DNSPlatform: "esa", DeployPlatform: "teo", DNSSiteID: "123", DeploySiteID: "zone-example", DNSCredentials: keys, CertCredentials: keys}
+	if !ValidApplyCfg() || !ValidDeployCfg() {
+		t.Fatal("valid mixed platform configuration rejected")
+	}
+	Cfg.DNSSiteID = "zone-example"
+	if ValidApplyCfg() || !ValidDeployCfg() {
+		t.Fatal("invalid ESA site must only affect DNS")
+	}
+	Cfg.DNSSiteID, Cfg.DeploySiteID = "123", "123"
+	if !ValidApplyCfg() || ValidDeployCfg() {
+		t.Fatal("invalid TEO zone must only affect deployment")
+	}
+}
+
+func TestLoadBalancerDeploymentFlags(t *testing.T) {
+	oldArgs, oldCfg, oldRenew := os.Args, Cfg, *renew
+	t.Cleanup(func() { os.Args, Cfg, *renew = oldArgs, oldCfg, oldRenew })
+	for _, tc := range []struct {
+		name  string
+		extra string
+		want  map[string]string
+	}{
+		{"clb", "load-balancer-id=lb-test,listener-port=8443", map[string]string{"load-balancer-id": "lb-test", "listener-port": "8443"}},
+		{"slb", "listener-port=443,load-balancer-id=lb-test", map[string]string{"load-balancer-id": "lb-test", "listener-port": "443"}},
+		{"alb", "listener-id=lsn-test,cas-region=ap-southeast-1", map[string]string{"listener-id": "lsn-test", "cas-region": "ap-southeast-1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"autocert", "--domain=example.invalid", "--email=test@example.invalid", "--dns-platform=tencent", "--deploy-platform=" + tc.name,
+				"--deploy-region=cn-shanghai", "--deploy-access-key-id=test-id", "--deploy-access-key-secret=test-secret"}
+			args = append(args, "--extra="+tc.extra)
+			for _, arg := range args[1:] {
+				name, _, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+				f := flag.Lookup(name)
+				saved := f.Value.String()
+				t.Cleanup(func() { _ = f.Value.Set(saved) })
+			}
+			os.Args = args
+			if !InitCLI() || !ValidDeployCfg() || Cfg.ApplyPlatform != "tencent" || !maps.Equal(deployConfig(Cfg).Extra, tc.want) || len(applyConfig(Cfg).Extra) != 0 {
+				t.Fatal("invalid deployment target or platform resolution")
+			}
+			if _, err := defaultWorkflow.deployer(Cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := defaultWorkflow.registry.ValidateApplyConfig(tc.name, applyConfig(Cfg)); err == nil {
+				t.Fatal("load balancers must be deployment-only")
 			}
 		})
 	}

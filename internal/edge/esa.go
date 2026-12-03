@@ -11,6 +11,8 @@ import (
 	esa "github.com/alibabacloud-go/esa-20240910/v3/client"
 	"github.com/alibabacloud-go/tea/dara"
 	"github.com/alibabacloud-go/tea/tea"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type esaAPI interface {
@@ -26,28 +28,39 @@ type ESA struct {
 	SiteID string
 }
 
-func NewESA(id, secret, token, region, siteID string) (*ESA, error) {
-	if region == "" {
-		region = "cn-hangzhou"
-	}
-	if region != "cn-hangzhou" && region != "ap-southeast-1" {
-		return nil, fmt.Errorf("unsupported ESA API region")
-	}
-	if siteID != "" {
-		n, err := strconv.ParseInt(siteID, 10, 64)
-		if err != nil || n <= 0 {
-			return nil, fmt.Errorf("ESA site ID must be a positive integer")
-		}
-		siteID = strconv.FormatInt(n, 10)
-	}
+type ESAConfiger struct{ provider.AccessKeyConfiger }
 
-	client, err := esa.NewClient(&openapi.Config{AccessKeyId: tea.String(id), AccessKeySecret: tea.String(secret), SecurityToken: tea.String(token), RegionId: tea.String(region), Endpoint: tea.String("esa." + region + ".aliyuncs.com"), RetryOptions: &dara.RetryOptions{Retryable: false, MaxAttempts: 1}, ConnectTimeout: tea.Int(10000), ReadTimeout: tea.Int(100000)})
+func (c ESAConfiger) Configure(cfg *provider.Options) error {
+	if err := c.AccessKeyConfiger.Configure(cfg); err != nil {
+		return err
+	}
+	if cfg.Region == "" {
+		cfg.Region = "cn-hangzhou"
+	}
+	if cfg.Region != "cn-hangzhou" && cfg.Region != "ap-southeast-1" {
+		return fmt.Errorf("unsupported ESA API region")
+	}
+	if cfg.SiteID != "" {
+		n, err := strconv.ParseInt(cfg.SiteID, 10, 64)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("ESA site ID must be a positive integer")
+		}
+		cfg.SiteID = strconv.FormatInt(n, 10)
+	}
+	return nil
+}
+
+func NewESA(cfg provider.Options) (*ESA, error) {
+	if err := (ESAConfiger{}).Configure(&cfg); err != nil {
+		return nil, err
+	}
+	client, err := esa.NewClient(&openapi.Config{AccessKeyId: new(cfg.AccessKeyId), AccessKeySecret: new(cfg.AccessKeySecret), SecurityToken: new(cfg.SecurityToken), RegionId: new(cfg.Region), Endpoint: new("esa." + cfg.Region + ".aliyuncs.com"), RetryOptions: &dara.RetryOptions{Retryable: false, MaxAttempts: 1}, ConnectTimeout: new(10000), ReadTimeout: new(100000)})
 	if err != nil {
 		return nil, apiError("ESA client", err)
 	}
-	return &ESA{client: client, SiteID: siteID}, nil
+	return &ESA{client: client, SiteID: cfg.SiteID}, nil
 }
-func esaRuntime() *dara.RuntimeOptions     { return &dara.RuntimeOptions{Autoretry: tea.Bool(false)} }
+func esaRuntime() *dara.RuntimeOptions     { return &dara.RuntimeOptions{Autoretry: new(false)} }
 func validAli(code *int32, body bool) bool { return code != nil && *code >= 200 && *code < 300 && body }
 func (e *ESA) site(ctx context.Context, domain string, dns bool) (Site, error) {
 	var sites []Site
@@ -55,7 +68,7 @@ func (e *ESA) site(ctx context.Context, domain string, dns bool) (Site, error) {
 		if err := ctx.Err(); err != nil {
 			return Site{}, err
 		}
-		rsp, err := e.client.ListSitesWithOptions(&esa.ListSitesRequest{PageNumber: tea.Int32(page), PageSize: tea.Int32(100)}, esaRuntime())
+		rsp, err := e.client.ListSitesWithOptions(&esa.ListSitesRequest{PageNumber: new(page), PageSize: new(int32(100))}, esaRuntime())
 		if err != nil {
 			return Site{}, apiError("ESA ListSites", err)
 		}
@@ -87,7 +100,7 @@ func (e *ESA) CreateTXT(ctx context.Context, fqdn, value string) (Record, error)
 		return Record{}, err
 	}
 	id, _ := strconv.ParseInt(site.ID, 10, 64)
-	rsp, err := e.client.CreateRecordWithOptions(&esa.CreateRecordRequest{SiteId: tea.Int64(id), RecordName: tea.String(fqdn), Type: tea.String("TXT"), Ttl: tea.Int32(60), Data: &esa.CreateRecordRequestData{Value: tea.String(value)}}, esaRuntime())
+	rsp, err := e.client.CreateRecordWithOptions(&esa.CreateRecordRequest{SiteId: new(id), RecordName: new(fqdn), Type: new("TXT"), Ttl: new(int32(60)), Data: &esa.CreateRecordRequestData{Value: new(value)}}, esaRuntime())
 	if err != nil {
 		return Record{}, apiError("ESA CreateRecord", err)
 	}
@@ -104,7 +117,7 @@ func (e *ESA) DeleteTXT(ctx context.Context, record Record) error {
 	if err != nil || id <= 0 {
 		return fmt.Errorf("invalid ESA record ID")
 	}
-	rsp, err := e.client.DeleteRecordWithOptions(&esa.DeleteRecordRequest{RecordId: tea.Int64(id)}, esaRuntime())
+	rsp, err := e.client.DeleteRecordWithOptions(&esa.DeleteRecordRequest{RecordId: new(id)}, esaRuntime())
 	if err != nil {
 		return apiError("ESA DeleteRecord", err)
 	}
@@ -115,7 +128,7 @@ func (e *ESA) DeleteTXT(ctx context.Context, record Record) error {
 }
 func (e *ESA) matching(site Site, domain string) ([]*esa.ListCertificatesByRecordResponseBodyResultCertificates, error) {
 	id, _ := strconv.ParseInt(site.ID, 10, 64)
-	rsp, err := e.client.ListCertificatesByRecordWithOptions(&esa.ListCertificatesByRecordRequest{SiteId: tea.Int64(id), RecordName: tea.String(domain), Detail: tea.Bool(true), ValidOnly: tea.Bool(false)}, esaRuntime())
+	rsp, err := e.client.ListCertificatesByRecordWithOptions(&esa.ListCertificatesByRecordRequest{SiteId: new(id), RecordName: new(domain), Detail: new(true), ValidOnly: new(false)}, esaRuntime())
 	if err != nil {
 		return nil, apiError("ESA ListCertificatesByRecord", err)
 	}
@@ -139,7 +152,7 @@ func (e *ESA) matching(site Site, domain string) ([]*esa.ListCertificatesByRecor
 }
 func (e *ESA) certificate(site Site, id string, domain string) (string, error) {
 	n, _ := strconv.ParseInt(site.ID, 10, 64)
-	rsp, err := e.client.GetCertificateWithOptions(&esa.GetCertificateRequest{SiteId: tea.Int64(n), Id: tea.String(id)}, esaRuntime())
+	rsp, err := e.client.GetCertificateWithOptions(&esa.GetCertificateRequest{SiteId: new(n), Id: new(id)}, esaRuntime())
 	if err != nil {
 		return "", apiError("ESA GetCertificate", err)
 	}
@@ -224,9 +237,9 @@ func (e *ESA) Deploy(ctx context.Context, domain, public, private string) error 
 		}
 	}
 	id, _ := strconv.ParseInt(site.ID, 10, 64)
-	req := &esa.SetCertificateRequest{SiteId: tea.Int64(id), Name: tea.String(name), Type: tea.String("upload"), Certificate: tea.String(public), PrivateKey: tea.String(private)}
+	req := &esa.SetCertificateRequest{SiteId: new(id), Name: new(name), Type: new("upload"), Certificate: new(public), PrivateKey: new(private)}
 	if updateID != "" {
-		req.Id = tea.String(updateID)
+		req.Id = new(updateID)
 	}
 	rsp, err := e.client.SetCertificateWithOptions(req, esaRuntime())
 	if err != nil {

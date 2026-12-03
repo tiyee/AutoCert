@@ -16,7 +16,13 @@ import (
 )
 
 func Definition() provider.Provider {
-	return provider.Provider{Name: "aliyun", NewApplier: newApplier, NewDeployer: newDeployer}
+	return provider.Provider{
+		Name:           "aliyun",
+		ApplyConfiger:  provider.AccessKeyConfiger{},
+		NewApplier:     newApplier,
+		DeployConfiger: provider.AccessKeyConfiger{},
+		NewDeployer:    newDeployer,
+	}
 }
 
 type dnsStore struct{ client *alidns.Client }
@@ -34,7 +40,7 @@ func (s *dnsStore) CreateTXT(ctx context.Context, fqdn, value string) (applicant
 	if err != nil {
 		return applicant.Record{}, err
 	}
-	rsp, err := alidns.AddDomainRecordWithContext(ctx, s.client, &alidns.AddDomainRecordRequest{DomainName: tea.String(zone), RR: tea.String(rr), Type: tea.String("TXT"), Value: tea.String(value), TTL: tea.Int64(600)}, &dara.RuntimeOptions{Autoretry: tea.Bool(false)})
+	rsp, err := alidns.AddDomainRecordWithContext(ctx, s.client, &alidns.AddDomainRecordRequest{DomainName: new(zone), RR: new(rr), Type: new("TXT"), Value: new(value), TTL: new(int64(600))}, &dara.RuntimeOptions{Autoretry: new(false)})
 	if err != nil {
 		return applicant.Record{}, dnsAPIError("create", err)
 	}
@@ -45,9 +51,8 @@ func (s *dnsStore) CreateTXT(ctx context.Context, fqdn, value string) (applicant
 }
 
 func (s *dnsStore) DeleteTXT(ctx context.Context, record applicant.Record) error {
-	rsp, err := alidns.DeleteDomainRecordWithContext(ctx, s.client, &alidns.DeleteDomainRecordRequest{RecordId: tea.String(record.ID)}, &dara.RuntimeOptions{Autoretry: tea.Bool(false)})
-	var sdkErr *tea.SDKError
-	if errors.As(err, &sdkErr) && tea.StringValue(sdkErr.Code) == "InvalidRecordId.NotFound" {
+	rsp, err := alidns.DeleteDomainRecordWithContext(ctx, s.client, &alidns.DeleteDomainRecordRequest{RecordId: new(record.ID)}, &dara.RuntimeOptions{Autoretry: new(false)})
+	if sdkErr, ok := errors.AsType[*tea.SDKError](err); ok && tea.StringValue(sdkErr.Code) == "InvalidRecordId.NotFound" {
 		return nil
 	}
 	if err == nil && (rsp == nil || rsp.Body == nil) {
@@ -61,13 +66,12 @@ func dnsAPIError(operation string, err error) error {
 	if err == nil {
 		return nil
 	}
-	var sdkErr *tea.SDKError
-	if errors.As(err, &sdkErr) {
+	if sdkErr, ok := errors.AsType[*tea.SDKError](err); ok {
 		return fmt.Errorf("Aliyun DNS %s failed (%s)", operation, tea.StringValue(sdkErr.Code))
 	}
 	return fmt.Errorf("Aliyun DNS %s failed (%T)", operation, err)
 }
 
 func newDNSClient(cfg provider.ApplyConfig) (*alidns.Client, error) {
-	return alidns.NewClient(&openapi.Config{AccessKeyId: tea.String(cfg.AccessKeyId), AccessKeySecret: tea.String(cfg.AccessKeySecret), SecurityToken: tea.String(cfg.SecurityToken), Endpoint: tea.String("alidns.aliyuncs.com"), ConnectTimeout: tea.Int(10000), ReadTimeout: tea.Int(100000)})
+	return alidns.NewClient(&openapi.Config{AccessKeyId: new(cfg.AccessKeyId), AccessKeySecret: new(cfg.AccessKeySecret), SecurityToken: new(cfg.SecurityToken), Endpoint: new("alidns.aliyuncs.com"), ConnectTimeout: new(10000), ReadTimeout: new(100000)})
 }

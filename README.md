@@ -1,112 +1,101 @@
 # AutoCert
 
-自动申请、续期并部署 HTTPS 证书，使用 Let's Encrypt DNS-01 验证，支持普通域名和泛域名。
+AutoCert 通过 Let's Encrypt 的 DNS-01 验证申请 HTTPS 证书，并按配置将证书上传到云平台或部署到指定域名、监听器。支持普通域名和泛域名。申请 `*.example.com` 时，证书也覆盖 `example.com`。
+
+**首次部署**使用 `--certonly`，每次执行都会重新签发并部署。**日常续期**省略该参数，程序先查询部署端，在所选证书已过期或剩余有效期不超过 10 天时重新签发。续期时可加 `--auto-create`，让同一条命令在查无匹配证书时完成首次签发和部署。该选项默认关闭，查询出错时会停止处理。
+
+可以在 [GitHub Actions](#github-actions) 中运行，也可以在[服务器](#服务器部署)上配合 cron 定时执行。
 
 ## 选择平台
 
-用 `--dns-platform` 选择申请平台，用 `--deploy-platform` 选择部署平台。例如，`--dns-platform=tencent --deploy-platform=aliyun` 使用 DNSPod 完成 DNS 验证，再将签发的证书部署到阿里云 CDN。两端可使用不同账号的凭据。
+`--dns-platform` 选择能写入验证 TXT 记录的权威 DNS 服务，`--deploy-platform` 选择证书的去向。两端默认均为 `aliyun`，可以跨厂商、跨账号组合。例如，`--dns-platform=tencent --deploy-platform=aliyun` 使用 DNSPod 验证域名，再更新阿里云 CDN 的证书。
 
-| 平台参数 | DNS 验证服务 | 证书部署结果 |
+| 平台值 | DNS 验证服务 | 证书去向 |
 | --- | --- | --- |
-| `aliyun` | 阿里云云解析 DNS | 更新阿里云 CDN 域名证书 |
-| `tencent` | 腾讯云 DNSPod | **仅上传到腾讯云 SSL 证书库，不绑定 CDN** |
-| `esa` | 阿里云 ESA 的 NS 托管 DNS | 配置 ESA 站点证书 |
-| `teo` | 腾讯云 EdgeOne 的 NS 接入 DNS | 上传到腾讯云 SSL 后，绑定指定 EdgeOne 加速域名 |
+| [aliyun](platform.md#aliyun) | 阿里云云解析 DNS | 更新阿里云 CDN 加速域名证书 |
+| [tencent](platform.md#tencent) | 腾讯云 DNSPod | 仅上传到腾讯云 SSL 证书库 |
+| [esa](platform.md#esa) | 阿里云 ESA 的 NS 托管站点 | 配置 ESA 站点证书 |
+| [teo](platform.md#teo) | 腾讯云 EdgeOne 的 NS 接入站点 | 上传到腾讯云 SSL 并绑定到 EdgeOne 加速域名 |
+| [clb / slb](platform.md#clb) | — | 替换阿里云 CLB 的 HTTPS 监听器默认证书 |
+| [alb](platform.md#alb) | — | 上传到阿里云 CAS 并提交 ALB 的 HTTPS 或 QUIC 监听器默认证书更新 |
 
-常见组合：
+运行前确认域名的权威 DNS 已生效，运行环境能访问公网 DNS、Let's Encrypt 和云 API。准备 DNS 和部署两组凭据，分别授予[对应权限](#云账号权限)。使用 STS 时，每组临时 AK、SK 和 Token 须来自同一会话，并由外部流程在运行前更新。
 
-| 使用场景 | `DNS_PLATFORM` | `CDN_PLATFORM` |
+- **CDN、ESA 和 EdgeOne** 需要先接入目标域名或站点。EdgeOne 加速域名还须完成归属权验证并启用。CNAME 接入时，DNS 端选择实际托管验证记录的服务商；EdgeOne 的 DNSPod 托管接入选 `tencent`。
+- **CLB 和 ALB** 需要先创建监听器，填写实例地域和监听器参数。同一监听器上依赖默认证书的域名都会使用新证书，签发前请核对覆盖范围。站点 ID、地域、`--extra` 的必填项与示例见[平台参数手册](platform.md)。
+
+## GitHub Actions
+
+### 为一个域名申请或续期
+
+1. 将[单域名示例工作流](.github/workflows/example.yml)放入自己仓库的 `.github/workflows/` 目录并启用 Actions。也可直接在本仓库的 Fork 中使用该示例。
+2. 在 **Settings → Secrets and variables → Actions** 中添加下表的 Repository Secrets。
+3. 在 **Actions → AutoCert 申请与续期示例 → Run workflow** 中填写域名。首次选择 `certonly`，后续选择 `renew`。DNS 和部署平台可以分别指定。泛域名在表单中直接填 `*.example.com`。
+
+| 示例读取的 Secret | 用途 |
+| --- | --- |
+| `EMAIL` | 证书申请邮箱 |
+| `DNSACCESSKEYID`、`DNSACCESSKEYSECRET` | DNS 端 AK、SK |
+| `CDNACCESSKEYID`、`CDNACCESSKEYSECRET` | 部署端 AK、SK |
+| `DNSSECURITYTOKEN`、`CDNSECURITYTOKEN` | 对应端使用临时凭据时填写 |
+
+在自己的 job 中使用 `uses: tiyee/AutoCert@master` 时，Action 默认安装 Latest Release 并把 `AutoCert` 加入 PATH。要执行证书操作，在该步骤的 `env` 中设置 `AUTOCERT_OPERATION` 为 `certonly` 或 `renew`，并按示例传入域名、邮箱和凭据。续期步骤可设置 `AUTO_CREATE: 'true'` 开启缺证自动签发，所用 Release 需支持 `--auto-create`。使用符合发布规则的版本标签引用 Action 时，会下载同一标签的二进制文件。需要使用特定平台功能时，请确认所选 Release 包含该功能。[Action 定义](action.yml)
+
+### 为多个域名定时续期
+
+仓库自带的批量工作流按域名分步运行。Fork 后，先在首次部署和所选续期工作流中保留自己的域名步骤，逐项核对域名变量、平台和 Secret 引用。
+
+| 工作流 | 用途 | 触发时间（北京时间） |
 | --- | --- | --- |
-| 阿里云解析 + 阿里云 CDN | `aliyun` | `aliyun` |
-| DNSPod 解析 + 阿里云 CDN | `tencent` | `aliyun` |
-| ESA NS 托管 + ESA 证书 | `esa` | `esa` |
-| EdgeOne NS 接入 + EdgeOne 证书 | `teo` | `teo` |
-| 阿里云解析 + EdgeOne CNAME 接入 | `aliyun` | `teo` |
-| DNSPod 解析 + ESA CNAME 接入 | `tencent` | `esa` |
+| [Certonly](.github/workflows/certonly.yml) | 从源码构建，为配置的域名首次申请并部署 | 手动 |
+| [AutoCert](.github/workflows/AutoCert.yml) | 从源码构建，检查并按需续期 | 手动，或每月 1、6、11、16、21、26、31 日 13:30 |
+| [Deploy](.github/workflows/deploy.yml) | 通过已发布的 Action 检查并按需续期 | 手动，或每月 1、16、31 日 13:30 |
 
-> 主入口的 `--certonly` 表示“申请并部署”，不是仅申请。首次部署使用该参数，后续自动续期时移除它。
+为同一组域名启用一个续期工作流即可。31 日仅在有该日期的月份触发。`Deploy` 的检查间隔可超过 10 天续期窗口，使用这个工作流时应缩短间隔，例如改为每天检查。初次部署后手动运行一次续期工作流，并查看各域名步骤的日志。命令遇到配置或业务错误会输出原因并以退出码 0 返回，工作流的成功状态无法反映每个域名的结果。
 
-## 扩展 Provider
 
-在 `internal/provider/<平台名>` 中定义一个 `provider.Provider`，填写平台名及支持的工厂，再将该定义加入 `internal/provider/builtin` 的注册表。仅支持申请的平台填写 `NewApplier`，仅支持部署的平台填写 `NewDeployer`。
-
-使用 DNS-01 的平台可实现 `applicant.TXTStore`，复用 `applicant.Applier` 的 lego 签发和 TXT 清理逻辑。部署端直接接收本次证书，并返回 `Uploaded`、`Submitted` 或 `Deployed`。要支持查询和自动续期，部署端还需实现 `provider.CertificateReader`。首次签发前的目标检查和平台专用选证策略分别通过 `PreflightDeployer` 和 `RenewalSelector` 提供。
-
-## 部署前准备
-
-1. 确认域名的权威 DNS 已生效，部署机器能访问云 API、Let's Encrypt 和公网 DNS。
-2. 在云平台完成 CDN 域名、ESA 站点或 EdgeOne 站点的接入及激活。使用 EdgeOne 时，目标加速域名也必须已经存在并完成归属权验证。
-3. 准备 DNS 和证书部署两组 AK/SK，并按下文授予权限。两组可以相同，但必须同时具备对应权限。
-4. 若使用 STS，准备对应的临时 AK、临时 SK 和 Token，确保它们在本次运行期间有效。
-
-ESA/EdgeOne **仅在 NS 托管接入时用于 DNS 验证**。CNAME 接入、EdgeOne DNSPod 托管接入，应将 `DNS_PLATFORM` 设置为实际的权威 DNS 服务商，证书部署仍可使用 `esa` 或 `teo`。这里的验证是证书申请的 DNS-01 验证，不会替你创建站点、配置源站或完成云平台的站点归属权验证。
 
 ## 服务器部署
 
-以下示例使用 Bash，程序、配置与脚本放在同一目录。
+### 安装主程序
 
-### 1. 获取可执行文件
+从 [GitHub Releases](https://github.com/tiyee/AutoCert/releases) 下载与系统和架构匹配的附件。Linux 和 macOS 提供 amd64、arm64，Windows 提供 amd64。例如，在 Linux amd64 上执行 `install -m 755 AutoCert-linux-amd64 ./AutoCert`。
 
-推送符合 `^v[0-9]+\.[0-9]\.[1-9][0-9]*$` 的 tag（如 `v1.0.1` 或 `v12.3.10`）后，发布工作流会编译主程序并将二进制文件上传到同名 [GitHub Release](https://github.com/tiyee/AutoCert/releases)。附件按 `AutoCert-<系统>-<架构>` 命名，覆盖 `linux/amd64`、`linux/arm64`、`darwin/amd64`、`darwin/arm64` 和 `windows/amd64`，Windows 文件带 `.exe` 后缀。在 Linux amd64 服务器上下载对应附件后，执行 `install -m 755 AutoCert-linux-amd64 ./AutoCert` 即可使用下文的运行脚本。
-
-公开仓库发布 Release 后，工作流会在运行摘要中提供该版本的编辑链接。要将 Action 上架 GitHub Marketplace，请在该页面确认已勾选 **Publish this Action to the GitHub Marketplace**，选择主分类并保存。首次上架前，仓库所有者需接受开发者协议。[GitHub 官方上架说明](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/publish-in-github-marketplace)
-
-如需从源码编译，安装 [go.mod](go.mod) 声明的 Go 工具链版本，然后执行：
+也可在源码仓库根目录使用 [go.mod](go.mod) 指定的 Go 版本构建：
 
 ```sh
-git clone https://github.com/tiyee/AutoCert.git
-cd AutoCert
 go mod download all
 go build -o AutoCert ./cmd
 ./AutoCert --help
 ```
 
-### 2. 配置域名与凭据
+### 配置域名与凭据
 
-在程序目录创建 `.env`，替换下面的示例值：
+以下 Bash 示例以阿里云 DNS 和 CDN 为例。在程序目录创建仅当前用户可读写的 `.env` 文件（权限 `600`），填入自己的域名和凭据。该文件由下方脚本读取，AutoCert 本身通过命令行参数获取配置。
 
 ```sh
 DOMAIN='www.example.com'
 EMAIL='admin@example.com'
-
 DNS_PLATFORM='aliyun'
 CDN_PLATFORM='aliyun'
-
 DNS_ACCESS_KEY_ID='YOUR_DNS_ACCESS_KEY_ID'
 DNS_ACCESS_KEY_SECRET='YOUR_DNS_ACCESS_KEY_SECRET'
-CDN_ACCESS_KEY_ID='YOUR_CDN_ACCESS_KEY_ID'
-CDN_ACCESS_KEY_SECRET='YOUR_CDN_ACCESS_KEY_SECRET'
-
-# 使用长期 AK/SK 时留空；腾讯云这里填写 SessionToken。
-DNS_SECURITY_TOKEN=''
-CDN_SECURITY_TOKEN=''
-
-# 仅 ESA / EdgeOne 使用。留空时按域名自动匹配站点。
-DNS_SITE_ID=''
-CDN_SITE_ID=''
-
-# 仅 ESA / EdgeOne 使用。ESA 默认 cn-hangzhou。
-DNS_REGION=''
-CDN_REGION=''
+CDN_ACCESS_KEY_ID='YOUR_DEPLOY_ACCESS_KEY_ID'
+CDN_ACCESS_KEY_SECRET='YOUR_DEPLOY_ACCESS_KEY_SECRET'
 ```
 
-保护配置文件，不要提交到代码仓库或复制到日志中：
+按需在同一文件追加 STS Token、站点 ID、地域和部署参数。例如，部署到 CLB 时设 `CDN_PLATFORM='clb'`、`CDN_REGION='cn-shanghai'` 和 `EXTRA='load-balancer-id=lb-xxxxx,listener-port=443'`。这些变量在服务器脚本和 Action 中使用相同名称。[变量与命令行参数对照](platform.md#通用参数)
 
-```sh
-chmod 600 .env
-```
-
-`.env` 由下面的运行脚本读取；程序本身从命令行获取配置，不会自动加载 `.env` 或 YAML 文件。
-
-### 3. 创建运行脚本
-
-在同一目录保存 `run.sh`：
+将以下脚本保存为同目录下的 `run.sh`，并赋予执行权限：
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./.env
+if [[ -n ${EXTRA:-} ]]; then
+  set -- "--extra=$EXTRA" "$@"
+fi
 
 exec ./AutoCert \
   --domain="${DOMAIN:?请配置 DOMAIN}" \
@@ -130,73 +119,48 @@ exec ./AutoCert \
 chmod 700 run.sh
 ```
 
-### 4. 首次申请并部署
+### 首次部署和定时续期
 
-确认配置指向预期账号、域名和平台后执行：
+确认目标域名与账号后，执行 `./run.sh --certonly` 创建 DNS 验证记录、申请真实证书并部署。随后执行 `./run.sh` 检查已有证书。也可从首次运行起统一使用 `./run.sh --renew --auto-create`，定时任务沿用同一命令。对于 ESA、EdgeOne 和 ALB，“已提交”表示云 API 已受理，请在控制台和实际 HTTPS 连接中确认生效情况。
 
-```sh
-./run.sh --certonly
-```
-
-此命令会写入 DNS 验证记录、申请真实证书，并向配置的平台上传或部署证书。ESA/EdgeOne 的成功提示表示云 API 已接受部署，节点生效可能需要时间，请在控制台和实际 HTTPS 访问中确认结果。`CDN_PLATFORM=tencent` 的成功提示仅代表上传完成。
-
-### 5. 设置自动续期
-
-后续执行时**移除 `--certonly`**：
-
-```sh
-./run.sh
-```
-
-程序查询已有证书，在到期前 10 天重新申请并部署；不需要续期时正常退出。找不到已有证书会报错，不会自动执行首次签发。
-
-可用 `crontab -e` 设置每天检查一次，例如：
+使用 `crontab -e` 可设置每天按服务器时区 03:00 检查一次。将路径替换为实际安装目录，并确保定时任务用户有权读取配置及写入日志。
 
 ```cron
 0 3 * * * /opt/autocert/run.sh >> /opt/autocert/renew.log 2>&1
 ```
 
-请替换为实际安装路径。示例按服务器时区在每天 03:00 运行，定时任务用户需要读取配置和执行程序的权限。日志应保存在受限目录中，并定期查看失败记录。部署多个域名时，为每个域名准备独立的配置目录和定时任务。
+## 命令行参数
 
-## ESA 与 EdgeOne 配置
+域名、邮箱、两端凭据、地域、站点 ID 和 `--extra` 的取值见[平台参数手册](platform.md#通用参数)。用 `AutoCert --help` 查看当前二进制支持的参数，`AutoCert --version` 查看版本。
 
-### 站点 ID
-
-默认按域名自动匹配站点；同名站点无法唯一确定时，需要显式指定 ID。DNS 与部署的 ID 分开填写，不互相回退：
-
-| 配置项 | ESA | EdgeOne |
+| 入口（源码目录） | 操作 | 所需凭据 |
 | --- | --- | --- |
-| `DNS_SITE_ID` | 托管验证记录的数字站点 ID | 托管验证记录的 `zone-...` ID |
-| `CDN_SITE_ID` | 部署证书的数字站点 ID | 部署证书的 `zone-...` ID |
+| `./cmd` | 主程序。加 `--certonly` 申请并部署，省略时检查续期 | DNS 和部署 |
+| `./cmd/apply` | 仅申请，输出包含私钥的申请结果 | DNS |
+| `./cmd/deploy` | 仅查询，输出证书 ID、名称、指纹及是否达到续期阈值 | 部署 |
 
-站点 ID 可从云控制台的站点信息中获取。指定 ID 后仍会查询站点列表、校验域名匹配，因此不能省略站点查询权限。若为 DNS 验证配置了 CNAME 委派，DNS 站点 ID 应指向最终验证记录所在的站点。
+三个入口都需要 `--domain` 和 `--email`。在 shell 中给泛域名加引号，如 `--domain='*.example.com'`。签发的证书使用 RSA 2048 密钥。使用独立申请入口时，请将输出保存到受限文件，并避免写入 Actions 日志。
 
-### 区域
+<details>
+<summary>旧脚本的参数兼容规则</summary>
 
-ESA 默认使用 `cn-hangzhou`。使用国际区域时，在配置文件中设置相应一侧：
+- DNS 平台依次取 `--dns-platform`、`--apply--platform`、`--platform` 中第一个非空值。
+- 部署平台依次取 `--deploy-platform`、`--deploy--platform`、`--cdn-platform`、`--platform` 中第一个非空值。`--platform` 默认 `aliyun`。
+- 部署凭据、Token、站点 ID、地域使用 `--deploy-*`。对应值为空时，读取旧的 `--cdn-*` 参数。
+- `--renew` 和 `--product` 保留用于兼容旧脚本。主程序通过 `--certonly` 选择流程，即使设置 `--renew=false`，省略 `--certonly` 时仍会检查续期。
 
-```sh
-DNS_REGION='ap-southeast-1'
-CDN_REGION='ap-southeast-1'
-```
-
-如果只有部署使用 ESA，只需设置 `CDN_REGION`。EdgeOne 使用国内 API 端点，区域通常可留空。
-
-### 续期与部署结果
-
-- ESA 查询匹配域名的站点证书，使用实际证书到期时间判断续期；更新对应的 AutoCert 证书，不自动删除其他证书。
-- EdgeOne 查询目标加速域名已部署的证书；同时绑定多张证书时，按最早到期时间判断。证书仍在部署中时会报错，请等待后再检查。
-- EdgeOne 上传成功、绑定失败时会返回错误和已上传证书 ID。请先检查控制台及权限，不要把上传成功视为域名证书已更新。
-- 程序不自动清理腾讯云 SSL 证书库中的旧证书，请按需在控制台维护证书配额。
+</details>
 
 ## 云账号权限
 
-按所用功能授予权限；DNS 凭据与部署凭据可以分别授权到相应域名、站点或资源。下表列出所需操作，具体资源范围以云平台权限控制要求为准。
+按所选平台分别为 DNS 账号和部署账号授权。下表列出程序直接调用的 API 操作。ESA 和 EdgeOne 显式配置站点 ID 后仍需查询站点列表。使用 STS 时，角色权限和会话策略均须允许相应操作。
 
 | 平台与用途 | 需要允许的操作 |
 | --- | --- |
 | 阿里云 DNS 验证 | `alidns:AddDomainRecord`、`alidns:DeleteDomainRecord` |
-| 阿里云 CDN 部署/查询 | `cdn:DescribeCdnCertificateList`、`cdn:SetCdnDomainSSLCertificate`、`cdn:DescribeDomainCertificateInfo` |
+| 阿里云 CDN 部署/查询 | `cdn:SetCdnDomainSSLCertificate`、`cdn:DescribeDomainCertificateInfo` |
+| CLB 部署/查询 | `slb:DescribeLoadBalancerHTTPSListenerAttribute`、`slb:DescribeServerCertificates`、`slb:UploadServerCertificate`、`slb:SetLoadBalancerHTTPSListenerAttribute` |
+| ALB 部署/查询 | `alb:GetListenerAttribute`、`alb:UpdateListenerAttribute`、`yundun-cert:UploadUserCertificate`、`yundun-cert:GetCertificateDetail` |
 | 腾讯云 DNSPod 验证 | `dnspod:CreateRecord`、`dnspod:DeleteRecord` |
 | 腾讯云 SSL 上传/查询 | `ssl:UploadCertificate`、`ssl:DescribeCertificates` |
 | ESA DNS 验证 | `esa:ListSites`、`esa:CreateRecord`、`esa:DeleteRecord` |
@@ -204,149 +168,21 @@ CDN_REGION='ap-southeast-1'
 | EdgeOne DNS 验证 | `teo:DescribeZones`、`teo:CreateDnsRecord`、`teo:DeleteDnsRecords` |
 | EdgeOne 部署/查询 | `teo:DescribeZones`、`teo:DescribeAccelerationDomains`、`teo:ModifyHostsCertificate`；部署还需 `ssl:UploadCertificate` |
 
-阿里云 CDN 部署凭据的 RAM 策略示例：
-
-示例包含 `cdn:DescribeCdnCertificateList`；当前程序直接调用的是 `cdn:SetCdnDomainSSLCertificate` 和 `cdn:DescribeDomainCertificateInfo`，不会直接调用证书列表接口。
-
-```json
-{
-  "Version": "1",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": [
-        "cdn:DescribeCdnCertificateList",
-        "cdn:SetCdnDomainSSLCertificate",
-        "cdn:DescribeDomainCertificateInfo"
-      ],
-      "Resource": "*"
-    }
-  ]
-}
-```
-
-使用 STS 时，角色权限和会话策略也必须允许这些操作。Token 不能替代 AK/SK，程序不会自动 AssumeRole 或刷新临时凭据；定时任务运行前需由外部流程更新完整的临时凭据。
-
-## 在其他 GitHub Actions 工作流中安装 AutoCert
-
-在 job 的 `steps` 中使用以下示例安装最新 Release，并查看该版本支持的命令行参数：
-
-```yaml
-steps:
-  - uses: tiyee/AutoCert@master
-  - run: AutoCert --help
-```
-
-要固定版本，将 `uses` 写成 `tiyee/AutoCert@v1.0.1`（替换为已发布的 tag），Action 会下载该 tag 的附件。通过分支或提交 SHA 引用时，默认下载 GitHub 标记为 Latest 的 Release。
-
-[example.yml](.github/workflows/example.yml) 通过一步 `uses: tiyee/AutoCert@master` 调用 Action，并将手动选择的操作通过环境变量 `AUTOCERT_OPERATION` 传入。先按下节配置邮箱和 DNS、部署两组凭据，使用临时凭据时同时配置对应的 STS Token。在 Actions 页面选择「AutoCert 申请与续期示例」，填写域名和默认平台。首次申请并部署选 `certonly`，检查已有证书并按需续期选 `renew`。DNS 和部署平台可分别覆盖；使用 ESA 或 EdgeOne 时可分别指定站点 ID 和区域。各参数含义见[命令行参数](#命令行参数)。
-
-## GitHub Actions 部署
-
-首次申请与后续续期可分别选择以下工作流。
-
-- [.github/workflows/certonly.yml](.github/workflows/certonly.yml)：首次申请并部署，使用 `--certonly`，仅支持手动触发。
-- [.github/workflows/AutoCert.yml](.github/workflows/AutoCert.yml)：从源码构建 AutoCert，使用 `--renew` 定时检查或手动续期。
-- [Deploy](.github/workflows/deploy.yml) 使用 `tiyee/AutoCert@master` 执行续期。job 中设置 `AUTOCERT_OPERATION: renew` 和共用邮箱，每个域名步骤通过 `env` 提供域名、凭据及平台。省略 `AUTOCERT_OPERATION` 时，Action 仅安装工具。两种续期工作流同时启用时会重复检查同一批域名，实际部署时启用其中一个即可。
-
-1. Fork 仓库，在自己的仓库中启用 Actions，并检查定时工作流是否已启用。
-2. 打开 `Settings → Secrets and variables → Actions`，配置下面的凭据。
-3. 编辑首次申请和所选续期工作流，只保留自己需要的域名步骤，并保持域名变量、凭据和平台参数一致。仓库自带的多个域名和专用账号配置是部署示例，不能直接作为自己的配置使用。
-4. 在 Actions 页面手动运行 `Certonly`，完成首次申请并部署；每次运行都会重新申请，已有证书的日常续期使用所选续期工作流。也可按前文“首次申请并部署”在服务器上完成签发。
-5. 在 Actions 页面手动运行所选的 `AutoCert` 或 `Deploy`，确认每个域名的结果后，再依赖定时任务。
-
-首次申请与续期工作流均包含 12 个域名步骤，并按下面的映射读取账号凭据。仅前三个域名使用默认账号，其余域名使用各自步骤指定的账号；DNS 与证书部署凭据分别配置。
-
-| 域名变量 | DNS 凭据 Secrets（AK / SK） | 部署凭据 Secrets（AK / SK） | DNS / 部署平台 |
-| --- | --- | --- | --- |
-| `DOMAINTOOLS`、`DOMAINCLASSROOMS`、`DOMAINICUA` | `DNSACCESSKEYID` / `DNSACCESSKEYSECRET` | `CDNACCESSKEYID` / `CDNACCESSKEYSECRET` | 阿里云 DNS / 阿里云 CDN |
-| `DOMAINSDREAM`、`DOMAINACDN` | `AVAR_DNS_AK` / `AVAR_DNS_SK` | `AVAR_CDN_AK` / `AVAR_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
-| `DOMAINSJW`、`DOMAINSQTWL`、`DOMAINVQTWL`、`DOMAINGKZYB` | `QT_DNS_AK` / `QT_DNS_SK` | `QT_CDN_AK` / `QT_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
-| `DOMAINSJOY` | `SJOY_DNS_AK` / `SJOY_DNS_SK` | `SEED_CDN_AK` / `SEED_CDN_SK` | 腾讯云 DNS / 阿里云 CDN |
-| `DOMAINSSEED` | `SSEED_DNS_AK` / `SSEED_DNS_SK` | `SEED_CDN_AK` / `SEED_CDN_SK` | 腾讯云 DNS / 阿里云 CDN |
-| `DOMAINSJAYNA` | `SJAYNA_DNS_AK` / `SJAYNA_DNS_SK` | `SJAYNA_CDN_AK` / `SJAYNA_CDN_SK` | 阿里云 DNS / 阿里云 CDN |
-
-`EMAIL` 为共用申请邮箱。以上映射沿用现有 Secret 名称，无需新增按域名命名的 Secrets；如果调整某个域名的账号，需同步修改所用工作流中该域名的 Secret 引用。
-
-默认账号使用以下 Repository Secrets：
-
-| Secret | 内容 | 是否必填 |
-| --- | --- | --- |
-| `EMAIL` | 申请者邮箱 | 是 |
-| `DNSACCESSKEYID` | DNS AK | 是 |
-| `DNSACCESSKEYSECRET` | DNS SK | 是 |
-| `CDNACCESSKEYID` | 部署 AK | 是 |
-| `CDNACCESSKEYSECRET` | 部署 SK | 是 |
-| `DNSSECURITYTOKEN` | DNS STS Token | 使用 DNS 临时凭据时填写 |
-| `CDNSECURITYTOKEN` | 部署 STS Token | 使用部署临时凭据时填写 |
-
-域名填写在工作流所引用的 Repository Variables 中，例如 `DOMAINTOOLS`。可以保留该变量名并填入自己的域名，也可以同时修改变量名和工作流引用。泛域名填写 `*.example.com`，不要在变量值中额外加引号。
-
-使用专用账号的步骤，Secret 名称以对应步骤引用的 Secrets 为准。例如 `AVAR_DNS_AK` / `AVAR_DNS_SK` 对应 `AVAR_DNS_SECURITY_TOKEN`，`SEED_CDN_AK` / `SEED_CDN_SK` 对应 `SEED_CDN_SECURITY_TOKEN`。每组 STS Token 必须与对应 AK/SK 来自同一次会话，不会使用其他账号的默认 Token。
-
-默认平台为阿里云 DNS + 阿里云 CDN。使用 ESA/EdgeOne 时，需要在对应步骤的命令中添加 `--dns-platform=esa`、`--deploy-platform=teo` 等实际组合；也可添加 `--dns-site-id`、`--deploy-site-id` 和区域参数。在 `deploy.yml` 中通过 `DNS_PLATFORM`、`CDN_PLATFORM`、`DNS_SITE_ID`、`CDN_SITE_ID`、`DNS_REGION` 和 `CDN_REGION` 设置对应参数。凭据继续通过 Secrets 注入，站点 ID 和区域可放在 Repository Variables 中。
-
-`AutoCert`（`30 5 */5 * *`）在每月 1、6、11、16、21、26、31 日运行，`Deploy`（`30 5 */15 * *`）在每月 1、16、31 日运行。两个任务均在北京时间 13:30（UTC 05:30）触发，31 日仅在有该日期的月份执行。`Certonly` 不定时运行。每个域名使用独立步骤执行 AutoCert。程序遇到错误会打印域名和具体错误，并正常返回；后续域名继续执行。步骤保留 `continue-on-error: true`，进程异常失败时也继续后续域名。
-
-查看 Actions 中对应域名的步骤即可找到完整错误。域名处理失败不会使整个工作流失败，因此工作流显示成功不代表所有域名都处理成功，请检查各域名日志。源码构建工作流的依赖下载或构建失败会使工作流失败。
-
-STS Token 会过期，不宜将一次获取的短期 Token 当作长期定时任务凭据；使用 STS 的工作流需要在每次运行前获取有效凭据，现有工作流不会自动刷新。
-
-## 命令行参数
-
-DNS 端依次取 `--dns-platform`、`--apply--platform`、`--platform` 中的第一个非空值。部署端依次取 `--deploy-platform`、`--deploy--platform`、`--cdn-platform`、`--platform` 中的第一个非空值。新旧参数的书写顺序不影响结果。
-
-| 参数 | 默认值 | 说明 |
-| --- | --- | --- |
-| `--domain` | 无 | 必填，申请/部署的域名；泛域名需加引号 |
-| `--email` | 无 | 必填，申请者邮箱；查询入口也要求提供 |
-| `--dns-platform` | 见上方回退顺序 | 选择申请平台，支持 `aliyun`、`tencent`、`esa`、`teo` |
-| `--deploy-platform` | 见上方回退顺序 | 选择部署或上传平台，支持同上四个平台 |
-| `--platform` | `aliyun` | **已废弃**。两端使用同一平台时，将 `--dns-platform` 和 `--deploy-platform` 均设为该值 |
-| `--apply--platform` | 空 | **已废弃**。兼容此前的申请端写法，改用 `--dns-platform` |
-| `--deploy--platform` | 空 | **已废弃**。改用单横线的 `--deploy-platform` |
-| `--cdn-platform` | 跟随 `--platform` | **已废弃**。改用 `--deploy-platform` |
-| `--dns-access-key-id` / `--dns-access-key-secret` | 无 | DNS AK/SK |
-| `--deploy-access-key-id` / `--deploy-access-key-secret` | 无 | 部署 AK/SK |
-| `--dns-security-token` | 空 | DNS STS Token；腾讯云为 SessionToken |
-| `--deploy-security-token` | 空 | 部署 STS Token；腾讯云为 SessionToken |
-| `--dns-site-id` / `--deploy-site-id` | 自动匹配 | 仅 ESA/EdgeOne 使用，各自独立 |
-| `--dns-region` / `--deploy-region` | ESA 为 `cn-hangzhou` | 仅 ESA/EdgeOne 使用，各自独立 |
-| `--certonly` | `false` | 主入口申请并部署；定时续期时不要添加 |
-| `--renew` | 兼容参数 | 主入口未设置 `certonly` 时执行续期；`--renew=false` 不会禁用续期 |
-| `--product` | 空 | 兼容旧命令，当前不用于选择云产品；使用平台参数选择部署目标 |
-| `--version` | `false` | 输出版本并退出 |
-| `--help` | — | 查看完整参数帮助 |
-
-旧部署参数 `--cdn-access-key-id`、`--cdn-access-key-secret`、`--cdn-security-token`、`--cdn-site-id` 和 `--cdn-region` 已废弃，仍可用于旧脚本。对应的 `--deploy-*` 参数有非空值时优先。
-
-泛域名申请会同时包含去掉 `*.` 的域名，例如 `*.sub.example.com` 同时包含 `sub.example.com`。当前证书密钥为 RSA 2048。
-
-如需使用独立入口：
-
-| 入口 | 用途 | 凭据要求 |
-| --- | --- | --- |
-| `go run cmd/main.go` | 申请部署或自动续期 | DNS 和部署两组凭据 |
-| `go run cmd/apply/main.go` | 仅申请证书 | DNS 凭据 |
-| `go run cmd/deploy/main.go` | 仅查询证书状态，**不会执行部署** | 部署凭据 |
-
-三个入口均需传入域名和邮箱。仅申请入口会输出包含私钥的申请结果，应使用受限文件保存（例如先执行 `umask 077`），不要写入公开日志或 Actions 日志。
-
 ## 常见问题
 
-| 现象 | 处理方法 |
+| 现象 | 如何处理 |
 | --- | --- |
-| `no certs found` | 首次运行使用 `--certonly`；已有证书则检查平台、账号及域名绑定情况 |
-| `SignatureDoesNotMatch` | 请求签名不匹配；检查报错一侧 AK/SK 是否配套、是否含多余空格或换行；临时凭据还需配套 Token。DNS 创建记录报错时检查 DNS 凭据，不要改动无关的部署凭据 |
-| 权限不足或 Token 失效 | 检查对应一侧 AK/SK/Token、角色会话策略和上述操作权限；STS 要整组更新 |
-| 找不到站点或站点不匹配 | 检查账号、ESA 区域、站点 ID；有 DNS CNAME 委派时检查最终验证记录所在站点 |
-| 多个同名站点无法确定 | 分别配置 `DNS_SITE_ID`、`CDN_SITE_ID` |
-| 站点不是 NS 托管 | 将 DNS 平台改为实际权威 DNS 服务商，保留原部署平台 |
-| TEO 目标不存在、待归属权验证或已停用 | 先在 EdgeOne 控制台完成接入、验证并启用目标加速域名 |
-| DNS 验证超时 | 检查 NS 是否生效、TXT 能否公开查询、CNAME 委派及 CAA 限制；ESA/EdgeOne 验证最多等待 20 分钟 |
-| 上传成功但域名仍是旧证书 | 先确认是否选择了仅上传的 `tencent`；EdgeOne 检查绑定结果，ESA/EdgeOne 等待节点生效后再检查实际 HTTPS |
-| 提示证书仍在部署中 | 等待云端部署完成后重试，不要反复执行首次申请 |
-| 某个域名处理失败 | 打开对应域名步骤，查看包含域名的具体错误；其他域名仍会继续处理，无需全部重新签发 |
-| 工作流成功但个别域名未更新 | 域名错误只打印日志、不会使工作流失败；请检查各域名步骤 |
+| `no certs found` | 如希望续期时自动签发，添加 `--auto-create`。若预期已有证书，核对部署账号、域名和目标绑定。CLB/ALB 只检查监听器上覆盖该域名的默认证书。 |
+| `SignatureDoesNotMatch` 或权限错误 | 根据失败操作区分 DNS 和部署端，核对该端 AK/SK、Token、有效期及授权。 |
+| 找不到站点、匹配到多个站点 | 核对账号、地域与接入方式，必要时分别指定 DNS 和部署站点 ID。若有 CNAME 委派，DNS 站点须托管最终验证记录。 |
+| DNS 验证超时 | 检查权威 NS、CNAME 委派和公网 TXT 记录。ESA/EdgeOne 的 DNS 传播等待上限为 20 分钟。 |
+| 上传后域名仍使用旧证书 | `tencent` 只完成证书入库。EdgeOne 需完成域名绑定，ESA、EdgeOne 和 ALB 的异步更新需等待生效。上传成功后绑定失败时，可按错误中的证书 ID 核对。 |
+| EdgeOne 提示证书仍在部署中 | 等待部署完成后再检查。一个加速域名绑定多张证书时，按最早到期的一张判断是否续期。腾讯云 SSL 库中的旧证书需自行清理。 |
 
-三个命令入口在参数、配置、申请、查询或部署报错时打印错误并正常返回（退出码 0），不会继续当前域名的处理。配置和业务错误输出到 stderr，包含域名及错误原因；参数语法错误由参数解析器打印。请以日志判断各域名的处理结果。排查问题时只提供脱敏错误码，不要公开 AK、SK、Token 或私钥。
+## 开发与发布
+
+新增平台时，在 `internal/provider/<平台名>` 定义 `provider.Provider`，按支持的能力提供 `NewApplier`、`NewDeployer`，再加入[内置注册表](internal/provider/builtin/registry.go)。通过 `ApplyConfiger` 和 `DeployConfiger` 分别校验参数、填充默认值。AK/SK 校验可复用 `provider.AccessKeyConfiger`。
+
+DNS 端实现 `applicant.TXTStore` 即可复用 lego 的签发与 TXT 清理逻辑。部署端返回 `Uploaded`、`Submitted` 或 `Deployed`，通过 `CertificateReader` 支持查询与续期。需要签发前检查目标或自定义续期选证规则时，可分别实现 `PreflightDeployer` 和 `RenewalSelector`。[Provider 接口](internal/provider/provider.go)
+
+推送符合 `^v[0-9]+\.[0-9]\.[1-9][0-9]*$` 的标签（如 `v1.0.1`）会触发跨平台构建并上传到同名 Release。公开仓库的工作流摘要提供 Marketplace 上架入口。[发布工作流](.github/workflows/release.yml)

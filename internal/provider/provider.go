@@ -4,20 +4,39 @@ package provider
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/tiyee/AutoCert/internal/config"
 )
 
-type ApplyConfig struct {
+// Options 只包含当前申请端或部署端的配置。
+type Options struct {
 	config.ICredentials
+	Extra          map[string]string
 	SiteID, Region string
-	Nameservers    []string
 }
 
-type DeployConfig struct {
-	config.ICredentials
-	SiteID, Region string
+// Configer 校验本端配置并填充平台默认值。注册表传入配置副本。
+type Configer interface {
+	Configure(*Options) error
 }
+
+// AccessKeyConfiger 适用于使用 AK/SK 和可选 STS Token 的平台。
+type AccessKeyConfiger struct{}
+
+func (AccessKeyConfiger) Configure(cfg *Options) error {
+	if cfg.AccessKeyId == "" || cfg.AccessKeySecret == "" {
+		return fmt.Errorf("access key ID and secret are required")
+	}
+	return nil
+}
+
+type ApplyConfig struct {
+	Options
+	Nameservers []string
+}
+
+type DeployConfig = Options
 
 type ApplyRequest struct{ Domain, Email string }
 
@@ -50,9 +69,11 @@ type RenewalSelector interface {
 }
 
 type Provider struct {
-	Name        string
-	NewApplier  func(ApplyConfig) (Applier, error)
-	NewDeployer func(DeployConfig) (Deployer, error)
+	Name           string
+	ApplyConfiger  Configer
+	DeployConfiger Configer
+	NewApplier     func(ApplyConfig) (Applier, error)
+	NewDeployer    func(DeployConfig) (Deployer, error)
 }
 
 // Registry 在构造时验证平台声明，之后只读。
@@ -75,24 +96,60 @@ func NewRegistry(platforms ...Provider) (*Registry, error) {
 	return r, nil
 }
 
-func (r *Registry) Applier(name string, cfg ApplyConfig) (Applier, error) {
+func (r *Registry) applyProvider(name string, cfg *ApplyConfig) (Provider, error) {
 	p, ok := r.platforms[name]
 	if !ok {
-		return nil, fmt.Errorf("unknown apply provider %q", name)
+		return Provider{}, fmt.Errorf("unknown apply provider %q", name)
 	}
 	if p.NewApplier == nil {
-		return nil, fmt.Errorf("provider %q does not support apply", name)
+		return Provider{}, fmt.Errorf("provider %q does not support apply", name)
+	}
+	return p, configure("apply", name, p.ApplyConfiger, &cfg.Options)
+}
+
+func (r *Registry) deployProvider(name string, cfg *DeployConfig) (Provider, error) {
+	p, ok := r.platforms[name]
+	if !ok {
+		return Provider{}, fmt.Errorf("unknown deploy provider %q", name)
+	}
+	if p.NewDeployer == nil {
+		return Provider{}, fmt.Errorf("provider %q does not support deploy", name)
+	}
+	return p, configure("deploy", name, p.DeployConfiger, cfg)
+}
+
+func configure(role, name string, c Configer, cfg *Options) error {
+	cfg.Extra = maps.Clone(cfg.Extra)
+	if c != nil {
+		if err := c.Configure(cfg); err != nil {
+			return fmt.Errorf("%s provider %q configuration: %w", role, name, err)
+		}
+	}
+	return nil
+}
+
+func (r *Registry) ValidateApplyConfig(name string, cfg ApplyConfig) error {
+	_, err := r.applyProvider(name, &cfg)
+	return err
+}
+
+func (r *Registry) ValidateDeployConfig(name string, cfg DeployConfig) error {
+	_, err := r.deployProvider(name, &cfg)
+	return err
+}
+
+func (r *Registry) Applier(name string, cfg ApplyConfig) (Applier, error) {
+	p, err := r.applyProvider(name, &cfg)
+	if err != nil {
+		return nil, err
 	}
 	return p.NewApplier(cfg)
 }
 
 func (r *Registry) Deployer(name string, cfg DeployConfig) (Deployer, error) {
-	p, ok := r.platforms[name]
-	if !ok {
-		return nil, fmt.Errorf("unknown deploy provider %q", name)
-	}
-	if p.NewDeployer == nil {
-		return nil, fmt.Errorf("provider %q does not support deploy", name)
+	p, err := r.deployProvider(name, &cfg)
+	if err != nil {
+		return nil, err
 	}
 	return p.NewDeployer(cfg)
 }

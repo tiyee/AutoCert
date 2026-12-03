@@ -13,12 +13,14 @@ import (
 var Cfg config.Config
 var (
 	dnsSiteID             = flag.String("dns-site-id", "", "Optional ESA site ID or TEO zone ID for DNS")
+	extra                 = flag.String("extra", "", "Deployment provider options as comma-separated key=value pairs")
 	deploySiteID          = flag.String("deploy-site-id", "", "Optional ESA site ID or TEO zone ID for deployment")
 	cdnSiteID             = flag.String("cdn-site-id", "", "Deprecated. Use --deploy-site-id.")
 	dnsRegion             = flag.String("dns-region", "", "Optional DNS API region (ESA defaults to cn-hangzhou)")
-	deployRegion          = flag.String("deploy-region", "", "Optional deployment API region (ESA defaults to cn-hangzhou)")
+	deployRegion          = flag.String("deploy-region", "", "Deployment API region (required for CLB/ALB; ESA defaults to cn-hangzhou)")
 	cdnRegion             = flag.String("cdn-region", "", "Deprecated. Use --deploy-region.")
 	certOnly              = flag.Bool("certonly", false, "Obtain a new certificate and deploy it (legacy certonly behavior)")
+	autoCreate            = flag.Bool("auto-create", false, "Obtain and deploy a certificate if renewal finds no matching certificate")
 	renew                 = flag.Bool("renew", true, "Compatibility flag; renew unless certonly is set")
 	version               = flag.Bool("version", false, "Show version and exit")
 	domain                = flag.String("domain", "", "Domain name to obtain the certificate for")
@@ -58,7 +60,13 @@ func InitCLI() bool {
 	if !*certOnly {
 		*renew = false
 	}
+	options, err := config.ParseExtra(*extra)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[%s] --extra: %v\n", *domain, err)
+		return false
+	}
 	Cfg = config.Config{
+		Extra:          options,
 		DNSSiteID:      *dnsSiteID,
 		DeploySiteID:   cmp.Or(*deploySiteID, *cdnSiteID),
 		DNSRegion:      *dnsRegion,
@@ -68,6 +76,7 @@ func InitCLI() bool {
 		Platform:       *platform,
 		DNSPlatform:    *dnsPlatform,
 		CertOnly:       *certOnly,
+		AutoCreate:     *autoCreate,
 		Renew:          *renew,
 		Domain:         *domain,
 		Email:          *email,
@@ -92,17 +101,17 @@ func InitCLI() bool {
 	return true
 }
 func ValidApplyCfg() bool {
-	cfg := Cfg
-	if cfg.DNSCredentials.AccessKeySecret == "" || cfg.DNSCredentials.AccessKeyId == "" {
-		fmt.Fprintf(os.Stderr, "[%s] configuration: DNSAccessKeyID or DNSAccessKeySecret is required\n", cfg.Domain)
+	cfg := Cfg.WithDefaults()
+	if err := defaultWorkflow.registry.ValidateApplyConfig(cfg.ApplyPlatform, applyConfig(cfg)); err != nil {
+		fmt.Fprintf(os.Stderr, "[%s] %v\n", cfg.Domain, err)
 		return false
 	}
 	return true
 }
 func ValidDeployCfg() bool {
-	cfg := Cfg
-	if cfg.CertCredentials.AccessKeySecret == "" || cfg.CertCredentials.AccessKeyId == "" {
-		fmt.Fprintf(os.Stderr, "[%s] configuration: CertAccessKeyID or CertAccessKeySecret is required\n", cfg.Domain)
+	cfg := Cfg.WithDefaults()
+	if err := defaultWorkflow.registry.ValidateDeployConfig(cfg.DeployPlatform, deployConfig(cfg)); err != nil {
+		fmt.Fprintf(os.Stderr, "[%s] %v\n", cfg.Domain, err)
 		return false
 	}
 	return true
