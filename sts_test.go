@@ -1,11 +1,11 @@
 package AutoCert
 
 import (
-	"github.com/tiyee/AutoCert/internal/applicant"
-	"github.com/tiyee/AutoCert/internal/config"
-	"github.com/tiyee/AutoCert/internal/deployer"
 	"os"
 	"testing"
+
+	"github.com/tiyee/AutoCert/internal/config"
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 func TestCLISeparateSTSCredentials(t *testing.T) {
@@ -39,28 +39,31 @@ func TestCLISeparateSTSCredentials(t *testing.T) {
 	}
 }
 func TestFactoriesKeepSTSCredentialsSeparate(t *testing.T) {
-	var aopts applicant.Options
-	var dopts deployer.Options
-	applicant.RegisterApplicant("test-sts", func(opts ...applicant.Option) applicant.IApplicant { aopts.Update(opts...); return &fakeApplicant{} })
-	deployer.RegisterDeployer("test-sts", func(opts ...deployer.Option) (deployer.IDeployer, error) {
-		dopts.Update(opts...)
-		return &fakeDeployer{}, nil
-	})
-	cfg := config.Config{DNSSiteID: "dns-site", CDNSiteID: "cdn-site", DNSRegion: "dns-region", CDNRegion: "cdn-region", DNSPlatform: "test-sts", CDNPlatform: "test-sts", DNSCredentials: config.ICredentials{SecurityToken: "fake-dns-token"}, CertCredentials: config.ICredentials{SecurityToken: "fake-cdn-token"}}
-	if _, err := newApplicant(cfg); err != nil {
+	var aopts provider.ApplyConfig
+	var dopts provider.DeployConfig
+	r, err := provider.NewRegistry(
+		provider.Provider{Name: "dns", NewApplier: func(cfg provider.ApplyConfig) (provider.Applier, error) { aopts = cfg; return &fakeApplicant{}, nil }},
+		provider.Provider{Name: "cdn", NewDeployer: func(cfg provider.DeployConfig) (provider.Deployer, error) { dopts = cfg; return &fakeDeployer{}, nil }},
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newDeployer(cfg); err != nil {
+	w := workflow{registry: r}
+	cfg := config.Config{DNSSiteID: "dns-site", DeploySiteID: "cdn-site", DNSRegion: "dns-region", DeployRegion: "cdn-region", ApplyPlatform: "dns", DeployPlatform: "cdn", DNSCredentials: config.ICredentials{AccessKeyId: "dns-id", AccessKeySecret: "dns-secret", SecurityToken: "fake-dns-token"}, CertCredentials: config.ICredentials{AccessKeyId: "cdn-id", AccessKeySecret: "cdn-secret", SecurityToken: "fake-cdn-token"}}
+	if _, err := w.applier(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if aopts.SiteID != cfg.DNSSiteID || dopts.SiteID != cfg.CDNSiteID || aopts.Region != cfg.DNSRegion || dopts.Region != cfg.CDNRegion {
+	if _, err := w.deployer(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if aopts.SiteID != cfg.DNSSiteID || dopts.SiteID != cfg.DeploySiteID || aopts.Region != cfg.DNSRegion || dopts.Region != cfg.DeployRegion {
 		t.Fatal("site/region settings crossed between DNS and deployment")
 	}
-	if aopts.SecurityToken != cfg.DNSCredentials.SecurityToken || dopts.SecurityToken != cfg.CertCredentials.SecurityToken {
+	if aopts.ICredentials != cfg.DNSCredentials || dopts.ICredentials != cfg.CertCredentials {
 		t.Fatal("credentials crossed between DNS and certificate services")
 	}
 	cfg.DNSCredentials.SecurityToken = ""
-	if _, err := newApplicant(cfg); err != nil {
+	if _, err := w.applier(cfg); err != nil {
 		t.Fatal(err)
 	}
 	if aopts.SecurityToken != "" {

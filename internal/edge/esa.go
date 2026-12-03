@@ -94,7 +94,7 @@ func (e *ESA) CreateTXT(ctx context.Context, fqdn, value string) (Record, error)
 	if rsp == nil || !validAli(rsp.StatusCode, rsp.Body != nil) || tea.Int64Value(rsp.Body.RecordId) <= 0 {
 		return Record{}, fmt.Errorf("ESA returned no record ID")
 	}
-	return Record{SiteID: site.ID, ID: strconv.FormatInt(*rsp.Body.RecordId, 10)}, nil
+	return Record{Zone: site.ID, ID: strconv.FormatInt(*rsp.Body.RecordId, 10)}, nil
 }
 func (e *ESA) DeleteTXT(ctx context.Context, record Record) error {
 	if err := ctx.Err(); err != nil {

@@ -4,7 +4,7 @@
 
 ## 选择平台
 
-DNS 验证平台和证书部署平台可以不同，也可以使用不同账号的凭据。
+用 `--dns-platform` 选择申请平台，用 `--deploy-platform` 选择部署平台。例如，`--dns-platform=tencent --deploy-platform=aliyun` 使用 DNSPod 完成 DNS 验证，再将签发的证书部署到阿里云 CDN。两端可使用不同账号的凭据。
 
 | 平台参数 | DNS 验证服务 | 证书部署结果 |
 | --- | --- | --- |
@@ -25,6 +25,12 @@ DNS 验证平台和证书部署平台可以不同，也可以使用不同账号�
 | DNSPod 解析 + ESA CNAME 接入 | `tencent` | `esa` |
 
 > 主入口的 `--certonly` 表示“申请并部署”，不是仅申请。首次部署使用该参数，后续自动续期时移除它。
+
+## 扩展 Provider
+
+在 `internal/provider/<平台名>` 中定义一个 `provider.Provider`，填写平台名及支持的工厂，再将该定义加入 `internal/provider/builtin` 的注册表。仅支持申请的平台填写 `NewApplier`，仅支持部署的平台填写 `NewDeployer`。
+
+使用 DNS-01 的平台可实现 `applicant.TXTStore`，复用 `applicant.Applier` 的 lego 签发和 TXT 清理逻辑。部署端直接接收本次证书，并返回 `Uploaded`、`Submitted` 或 `Deployed`。要支持查询和自动续期，部署端还需实现 `provider.CertificateReader`。首次签发前的目标检查和平台专用选证策略分别通过 `PreflightDeployer` 和 `RenewalSelector` 提供。
 
 ## 部署前准备
 
@@ -106,17 +112,17 @@ exec ./AutoCert \
   --domain="${DOMAIN:?请配置 DOMAIN}" \
   --email="${EMAIL:?请配置 EMAIL}" \
   --dns-platform="${DNS_PLATFORM:-aliyun}" \
-  --cdn-platform="${CDN_PLATFORM:-aliyun}" \
+  --deploy-platform="${CDN_PLATFORM:-aliyun}" \
   --dns-access-key-id="${DNS_ACCESS_KEY_ID:?请配置 DNS_ACCESS_KEY_ID}" \
   --dns-access-key-secret="${DNS_ACCESS_KEY_SECRET:?请配置 DNS_ACCESS_KEY_SECRET}" \
-  --cdn-access-key-id="${CDN_ACCESS_KEY_ID:?请配置 CDN_ACCESS_KEY_ID}" \
-  --cdn-access-key-secret="${CDN_ACCESS_KEY_SECRET:?请配置 CDN_ACCESS_KEY_SECRET}" \
+  --deploy-access-key-id="${CDN_ACCESS_KEY_ID:?请配置 CDN_ACCESS_KEY_ID}" \
+  --deploy-access-key-secret="${CDN_ACCESS_KEY_SECRET:?请配置 CDN_ACCESS_KEY_SECRET}" \
   --dns-security-token="${DNS_SECURITY_TOKEN:-}" \
-  --cdn-security-token="${CDN_SECURITY_TOKEN:-}" \
+  --deploy-security-token="${CDN_SECURITY_TOKEN:-}" \
   --dns-site-id="${DNS_SITE_ID:-}" \
-  --cdn-site-id="${CDN_SITE_ID:-}" \
+  --deploy-site-id="${CDN_SITE_ID:-}" \
   --dns-region="${DNS_REGION:-}" \
-  --cdn-region="${CDN_REGION:-}" \
+  --deploy-region="${CDN_REGION:-}" \
   "$@"
 ```
 
@@ -278,7 +284,7 @@ steps:
 
 使用专用账号的步骤，Secret 名称以对应步骤引用的 Secrets 为准。例如 `AVAR_DNS_AK` / `AVAR_DNS_SK` 对应 `AVAR_DNS_SECURITY_TOKEN`，`SEED_CDN_AK` / `SEED_CDN_SK` 对应 `SEED_CDN_SECURITY_TOKEN`。每组 STS Token 必须与对应 AK/SK 来自同一次会话，不会使用其他账号的默认 Token。
 
-默认平台为阿里云 DNS + 阿里云 CDN。使用 ESA/EdgeOne 时，需要在对应步骤的命令中添加 `--dns-platform=esa`、`--cdn-platform=teo` 等实际组合；也可添加 `--dns-site-id`、`--cdn-site-id` 和区域参数。在 `deploy.yml` 中通过 `DNS_PLATFORM`、`CDN_PLATFORM`、`DNS_SITE_ID`、`CDN_SITE_ID`、`DNS_REGION` 和 `CDN_REGION` 设置对应参数。凭据继续通过 Secrets 注入，站点 ID 和区域可放在 Repository Variables 中。
+默认平台为阿里云 DNS + 阿里云 CDN。使用 ESA/EdgeOne 时，需要在对应步骤的命令中添加 `--dns-platform=esa`、`--deploy-platform=teo` 等实际组合；也可添加 `--dns-site-id`、`--deploy-site-id` 和区域参数。在 `deploy.yml` 中通过 `DNS_PLATFORM`、`CDN_PLATFORM`、`DNS_SITE_ID`、`CDN_SITE_ID`、`DNS_REGION` 和 `CDN_REGION` 设置对应参数。凭据继续通过 Secrets 注入，站点 ID 和区域可放在 Repository Variables 中。
 
 `AutoCert`（`30 5 */5 * *`）在每月 1、6、11、16、21、26、31 日运行，`Deploy`（`30 5 */15 * *`）在每月 1、16、31 日运行。两个任务均在北京时间 13:30（UTC 05:30）触发，31 日仅在有该日期的月份执行。`Certonly` 不定时运行。每个域名使用独立步骤执行 AutoCert。程序遇到错误会打印域名和具体错误，并正常返回；后续域名继续执行。步骤保留 `continue-on-error: true`，进程异常失败时也继续后续域名。
 
@@ -288,26 +294,31 @@ STS Token 会过期，不宜将一次获取的短期 Token 当作长期定时任
 
 ## 命令行参数
 
-既有命令继续可用，支持 `-platform=aliyun` 和 `--platform=aliyun` 两种写法。
+DNS 端依次取 `--dns-platform`、`--apply--platform`、`--platform` 中的第一个非空值。部署端依次取 `--deploy-platform`、`--deploy--platform`、`--cdn-platform`、`--platform` 中的第一个非空值。新旧参数的书写顺序不影响结果。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `--domain` | 无 | 必填，申请/部署的域名；泛域名需加引号 |
 | `--email` | 无 | 必填，申请者邮箱；查询入口也要求提供 |
-| `--platform` | `aliyun` | DNS 与部署的默认平台：`aliyun`、`tencent`、`esa`、`teo` |
-| `--dns-platform` | 跟随 `platform` | 单独指定 DNS 验证平台 |
-| `--cdn-platform` | 跟随 `platform` | 单独指定证书部署/上传平台 |
+| `--dns-platform` | 见上方回退顺序 | 选择申请平台，支持 `aliyun`、`tencent`、`esa`、`teo` |
+| `--deploy-platform` | 见上方回退顺序 | 选择部署或上传平台，支持同上四个平台 |
+| `--platform` | `aliyun` | **已废弃**。两端使用同一平台时，将 `--dns-platform` 和 `--deploy-platform` 均设为该值 |
+| `--apply--platform` | 空 | **已废弃**。兼容此前的申请端写法，改用 `--dns-platform` |
+| `--deploy--platform` | 空 | **已废弃**。改用单横线的 `--deploy-platform` |
+| `--cdn-platform` | 跟随 `--platform` | **已废弃**。改用 `--deploy-platform` |
 | `--dns-access-key-id` / `--dns-access-key-secret` | 无 | DNS AK/SK |
-| `--cdn-access-key-id` / `--cdn-access-key-secret` | 无 | 部署 AK/SK |
+| `--deploy-access-key-id` / `--deploy-access-key-secret` | 无 | 部署 AK/SK |
 | `--dns-security-token` | 空 | DNS STS Token；腾讯云为 SessionToken |
-| `--cdn-security-token` | 空 | 部署 STS Token；腾讯云为 SessionToken |
-| `--dns-site-id` / `--cdn-site-id` | 自动匹配 | 仅 ESA/EdgeOne 使用，各自独立 |
-| `--dns-region` / `--cdn-region` | ESA 为 `cn-hangzhou` | 仅 ESA/EdgeOne 使用，各自独立 |
+| `--deploy-security-token` | 空 | 部署 STS Token；腾讯云为 SessionToken |
+| `--dns-site-id` / `--deploy-site-id` | 自动匹配 | 仅 ESA/EdgeOne 使用，各自独立 |
+| `--dns-region` / `--deploy-region` | ESA 为 `cn-hangzhou` | 仅 ESA/EdgeOne 使用，各自独立 |
 | `--certonly` | `false` | 主入口申请并部署；定时续期时不要添加 |
 | `--renew` | 兼容参数 | 主入口未设置 `certonly` 时执行续期；`--renew=false` 不会禁用续期 |
 | `--product` | 空 | 兼容旧命令，当前不用于选择云产品；使用平台参数选择部署目标 |
 | `--version` | `false` | 输出版本并退出 |
 | `--help` | — | 查看完整参数帮助 |
+
+旧部署参数 `--cdn-access-key-id`、`--cdn-access-key-secret`、`--cdn-security-token`、`--cdn-site-id` 和 `--cdn-region` 已废弃，仍可用于旧脚本。对应的 `--deploy-*` 参数有非空值时优先。
 
 泛域名申请会同时包含去掉 `*.` 的域名，例如 `*.sub.example.com` 同时包含 `sub.example.com`。当前证书密钥为 RSA 2048。
 

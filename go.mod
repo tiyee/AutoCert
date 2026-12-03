@@ -14,7 +14,6 @@ require (
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.225
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl v1.3.206
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo v1.3.223
-	github.com/tiyee/gokit v1.0.19
 	golang.org/x/net v0.63.0
 )
 

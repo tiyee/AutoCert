@@ -5,27 +5,28 @@ import (
 	"fmt"
 
 	"github.com/tiyee/AutoCert/internal/config"
-	"github.com/tiyee/AutoCert/internal/deployer"
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 func Renew(cfg config.Config) error {
+	return defaultWorkflow.renew(context.Background(), cfg)
+}
+
+func (w workflow) renew(ctx context.Context, cfg config.Config) error {
 	cfg = cfg.WithDefaults()
-	applyClient, err := newApplicant(cfg)
+	sslClient, err := w.deployer(cfg)
 	if err != nil {
 		return err
 	}
-	sslClient, err := newDeployer(cfg)
+	certs, err := search(ctx, cfg, sslClient)
 	if err != nil {
 		return err
 	}
-	certs, err := sslClient.Search(cfg.Domain)
-	if err != nil {
-		return fmt.Errorf("search: %w", err)
+	selectCert := provider.LatestCertificate
+	if selector, ok := sslClient.(provider.RenewalSelector); ok {
+		selectCert = selector.SelectRenewalCertificate
 	}
-	selected, ok := deployer.LatestCertificate(certs)
-	if selector, hasSelector := sslClient.(deployer.RenewalSelector); hasSelector {
-		selected, ok = selector.SelectRenewalCertificate(certs)
-	}
+	selected, ok := selectCert(certs)
 	if !ok {
 		return fmt.Errorf("no certs found; use --certonly for initial issuance")
 	}
@@ -36,17 +37,9 @@ func Renew(cfg config.Config) error {
 		fmt.Println("Certificate no need renew")
 		return nil
 	}
-	certificate, err := applyClient.Apply()
+	applyClient, err := w.applier(cfg)
 	if err != nil {
-		return fmt.Errorf("apply: %w", err)
+		return err
 	}
-	if certificate == nil {
-		return fmt.Errorf("apply returned no certificate")
-	}
-	sslClient.SetCertificate(*certificate)
-	if err = sslClient.Deploy(context.Background()); err != nil {
-		return fmt.Errorf("deploy: %w", err)
-	}
-	reportSuccess(cfg.CDNPlatform)
-	return nil
+	return applyAndDeploy(ctx, cfg, applyClient, sslClient)
 }

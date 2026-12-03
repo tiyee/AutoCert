@@ -8,10 +8,10 @@ import (
 func TestOwnedDNSLifecycle(t *testing.T) {
 	t.Setenv("LEGO_DISABLE_CNAME_SUPPORT", "true")
 	var created, deleted int
-	p := &ownedDNSProvider{create: func(fqdn, value string) (recordHandle, error) {
+	p := &ownedDNSProvider{create: func(fqdn, value string) (Record, error) {
 		created++
-		return recordHandle{zone: "example.invalid", id: value}, nil
-	}, remove: func(recordHandle) error { deleted++; return nil }}
+		return Record{Zone: "example.invalid", ID: value}, nil
+	}, remove: func(Record) error { deleted++; return nil }}
 	if err := p.Present("example.invalid", "", "first"); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestOwnedDNSLifecycle(t *testing.T) {
 func TestOwnedDNSFailure(t *testing.T) {
 	t.Setenv("LEGO_DISABLE_CNAME_SUPPORT", "true")
 	deleted := 0
-	p := &ownedDNSProvider{create: func(string, string) (recordHandle, error) { return recordHandle{}, errors.New("write failed") }, remove: func(recordHandle) error { deleted++; return nil }}
+	p := &ownedDNSProvider{create: func(string, string) (Record, error) { return Record{}, errors.New("write failed") }, remove: func(Record) error { deleted++; return nil }}
 	if p.Present("example.invalid", "", "first") == nil {
 		t.Fatal("expected creation error")
 	}
@@ -59,15 +59,15 @@ func TestOwnedDNSFailure(t *testing.T) {
 	if deleted != 0 {
 		t.Fatal("deleted a record after failed creation")
 	}
-	p.create = func(string, string) (recordHandle, error) { return recordHandle{id: "own-record"}, nil }
+	p.create = func(string, string) (Record, error) { return Record{ID: "own-record"}, nil }
 	if err := p.Present("example.invalid", "", "first"); err != nil {
 		t.Fatal(err)
 	}
-	p.remove = func(recordHandle) error { return errors.New("delete failed") }
+	p.remove = func(Record) error { return errors.New("delete failed") }
 	if p.CleanUp("example.invalid", "", "first") == nil || len(p.records) != 1 {
 		t.Fatal("failed deletion lost ownership")
 	}
-	p.remove = func(recordHandle) error { deleted++; return nil }
+	p.remove = func(Record) error { deleted++; return nil }
 	if err := p.CleanUp("example.invalid", "", "first"); err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,8 @@ import (
 	"github.com/alibabacloud-go/tea/tea"
 	tcerrors "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	"golang.org/x/net/idna"
+
+	"github.com/tiyee/AutoCert/internal/applicant"
 )
 
 type Site struct {
@@ -25,7 +27,7 @@ type Certificate struct {
 	ID, Name, Fingerprint string
 	Expires               time.Time
 }
-type Record struct{ SiteID, ID string }
+type Record = applicant.Record
 
 func Normalize(name string) (string, error) {
 	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
@@ -100,7 +102,7 @@ func SelectSite(sites []Site, domain, id string, dns bool) (Site, error) {
 		}
 	}
 	if ambiguous {
-		return Site{}, fmt.Errorf("ambiguous site; specify dns-site-id or cdn-site-id")
+		return Site{}, fmt.Errorf("ambiguous site; specify --dns-site-id or --deploy-site-id")
 	}
 	if best.ID == "" {
 		return Site{}, fmt.Errorf("no matching site for %s", domain)

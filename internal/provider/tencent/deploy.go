@@ -1,4 +1,4 @@
-package deployer
+package tencent
 
 import (
 	"context"
@@ -11,61 +11,54 @@ import (
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	ssl "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ssl/v20191205"
 
-	"github.com/tiyee/AutoCert/internal/applicant"
+	"github.com/tiyee/AutoCert/internal/provider"
 )
-
-func init() {
-	RegisterDeployer("tencent", NewTencent)
-}
 
 type tencentAPI interface {
 	UploadCertificateWithContext(context.Context, *ssl.UploadCertificateRequest) (*ssl.UploadCertificateResponse, error)
-	DescribeCertificates(*ssl.DescribeCertificatesRequest) (*ssl.DescribeCertificatesResponse, error)
+	DescribeCertificatesWithContext(context.Context, *ssl.DescribeCertificatesRequest) (*ssl.DescribeCertificatesResponse, error)
 }
 
 type Tencent struct {
-	client  tencentAPI
-	options *Options
+	client tencentAPI
 }
 
-func NewTencent(option ...Option) (IDeployer, error) {
-	opts := &Options{}
-	opts.Update(option...)
-	c, err := ssl.NewClient(common.NewTokenCredential(opts.AccessKeyId, opts.AccessKeySecret, opts.SecurityToken), "ap-guangzhou", profile.NewClientProfile())
+func newDeployer(cfg provider.DeployConfig) (provider.Deployer, error) {
+	c, err := ssl.NewClient(common.NewTokenCredential(cfg.AccessKeyId, cfg.AccessKeySecret, cfg.SecurityToken), "ap-guangzhou", profile.NewClientProfile())
 	if err != nil {
 		return nil, err
 	}
-	return &Tencent{
-		client:  c,
-		options: opts,
-	}, nil
+	return &Tencent{client: c}, nil
 }
 
-func (t *Tencent) Deploy(ctx context.Context) error {
+func (t *Tencent) Deploy(ctx context.Context, domain string, cert *provider.Certificate) (provider.DeployResult, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	req := ssl.NewUploadCertificateRequest()
-	req.CertificatePublicKey = tea.String(t.options.Certificate.Certificate)
-	req.CertificatePrivateKey = tea.String(t.options.Certificate.PrivateKey)
+	req.CertificatePublicKey = tea.String(cert.Certificate)
+	req.CertificatePrivateKey = tea.String(cert.PrivateKey)
 
 	rsp, err := t.client.UploadCertificateWithContext(ctx, req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if rsp == nil || rsp.Response == nil || tea.StringValue(rsp.Response.CertificateId) == "" {
-		return fmt.Errorf("upload returned no certificate ID")
+		return "", fmt.Errorf("upload returned no certificate ID")
 	}
-	return nil
+	return provider.Uploaded, nil
 }
 
-func (t *Tencent) Search(domain string) ([]CertStat, error) {
+func (t *Tencent) Search(ctx context.Context, domain string) ([]provider.CertStat, error) {
 	req := ssl.NewDescribeCertificatesRequest()
 	// 搜索关键词不保证匹配泛域名或 SAN，完整分页后按覆盖关系过滤。
 	req.Limit = tea.Uint64(100)
 	req.ExpirationSort = tea.String("DESC")
 	req.CertificateType = tea.String("SVR")
-	var results []CertStat
+	var results []provider.CertStat
 	for offset := uint64(0); ; {
 		req.Offset = tea.Uint64(offset)
-		rsp, err := t.client.DescribeCertificates(req)
+		rsp, err := t.client.DescribeCertificatesWithContext(ctx, req)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +87,7 @@ func (t *Tencent) Search(domain string) ([]CertStat, error) {
 			if err != nil {
 				return nil, err
 			}
-			results = append(results, CertStat{LastTime: end.Unix(), CertName: tea.StringValue(v.Alias), CertId: tea.StringValue(v.CertificateId)})
+			results = append(results, provider.CertStat{LastTime: end.Unix(), CertName: tea.StringValue(v.Alias), CertId: tea.StringValue(v.CertificateId)})
 		}
 		offset += uint64(len(rsp.Response.Certificates))
 		if offset >= *rsp.Response.TotalCount {
@@ -127,8 +120,4 @@ func coversDomain(pattern, domain string) bool {
 	}
 	suffix := strings.TrimPrefix(pattern, "*")
 	return strings.HasSuffix(domain, suffix) && !strings.Contains(strings.TrimSuffix(domain, suffix), ".") && len(domain) > len(suffix)
-}
-
-func (t *Tencent) SetCertificate(cert applicant.Certificate) {
-	t.options.Certificate = cert
 }

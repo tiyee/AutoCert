@@ -1,58 +1,42 @@
 package applicant
 
 import (
-	"crypto"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"strings"
+	"time"
 
 	"github.com/go-acme/lego/v4/certificate"
-	"github.com/go-acme/lego/v4/challenge"
 	"github.com/go-acme/lego/v4/challenge/dns01"
 	"github.com/go-acme/lego/v4/lego"
 	"github.com/go-acme/lego/v4/registration"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
-type Certificate struct {
-	CertUrl           string `json:"certUrl"`
-	CertStableUrl     string `json:"certStableUrl"`
-	PrivateKey        string `json:"privateKey"`
-	Certificate       string `json:"certificate"`
-	IssuerCertificate string `json:"issuerCertificate"`
-	Csr               string `json:"csr"`
+// TXTStore 由 DNS 平台实现，每次申请独立跟踪其创建的记录。
+type TXTStore interface {
+	CreateTXT(context.Context, string, string) (Record, error)
+	DeleteTXT(context.Context, Record) error
 }
 
-type IApplicant interface {
-	Apply() (*Certificate, error)
-}
-type applicantFactory = func(option ...Option) IApplicant
-
-var applicantMap = map[string]applicantFactory{}
-
-func GetApplicant(platform string) applicantFactory {
-	return applicantMap[platform]
+type Applier struct {
+	DNS                TXTStore
+	Nameservers        []string
+	PropagationTimeout time.Duration
 }
 
-func RegisterApplicant(platform string, f applicantFactory) {
-	applicantMap[platform] = f
-}
-
-type IUser interface {
-	registration.User
-	SetEmail(email string)
-	SetPrivateKey(privateKey crypto.PrivateKey)
-	SetRegistration(registration *registration.Resource)
-}
-
-func apply(option *Options, provider challenge.Provider) (*Certificate, error) {
+func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provider.Certificate, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	user := &User{}
-	user.SetPrivateKey(privateKey)
-	user.SetEmail(option.Email)
+	user := &User{Email: req.Email, key: privateKey}
 	config := lego.NewConfig(user)
 	client, err := lego.NewClient(config)
 	if err != nil {
@@ -60,13 +44,14 @@ func apply(option *Options, provider challenge.Provider) (*Certificate, error) {
 	}
 
 	challengeOptions := make([]dns01.ChallengeOption, 0)
-	nameservers := ParseNameservers(option.Nameservers)
+	nameservers := a.Nameservers
 	if len(nameservers) > 0 {
 		challengeOptions = append(challengeOptions,
 			dns01.AddRecursiveNameservers(nameservers))
 	}
 
-	if err := client.Challenge.SetDNS01Provider(provider, challengeOptions...); err != nil {
+	dns := a.challenge(ctx)
+	if err := client.Challenge.SetDNS01Provider(dns, challengeOptions...); err != nil {
 		return nil, err
 	}
 	reg, err := client.Registration.Register(registration.RegisterOptions{TermsOfServiceAgreed: true})
@@ -74,9 +59,9 @@ func apply(option *Options, provider challenge.Provider) (*Certificate, error) {
 		return nil, err
 	}
 
-	user.SetRegistration(reg)
+	user.Registration = reg
 
-	domains := certificateDomains(option.Domain)
+	domains := certificateDomains(req.Domain)
 
 	request := certificate.ObtainRequest{
 		Domains: domains,
@@ -87,7 +72,7 @@ func apply(option *Options, provider challenge.Provider) (*Certificate, error) {
 		return nil, err
 	}
 
-	return &Certificate{
+	return &provider.Certificate{
 		CertUrl:           certificates.CertURL,
 		CertStableUrl:     certificates.CertStableURL,
 		PrivateKey:        string(certificates.PrivateKey),
@@ -95,25 +80,6 @@ func apply(option *Options, provider challenge.Provider) (*Certificate, error) {
 		IssuerCertificate: string(certificates.IssuerCertificate),
 		Csr:               string(certificates.CSR),
 	}, nil
-}
-
-func ParseNameservers(ns string) []string {
-	nameservers := make([]string, 0)
-
-	lines := strings.Split(ns, ";")
-
-	for _, line := range lines {
-
-		line = strings.TrimSpace(line)
-
-		if line == "" {
-			continue
-		}
-
-		nameservers = append(nameservers, line)
-	}
-
-	return nameservers
 }
 
 func certificateDomains(domain string) []string {

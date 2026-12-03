@@ -3,12 +3,12 @@ package AutoCert
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/tiyee/AutoCert/internal/applicant"
 	"github.com/tiyee/AutoCert/internal/config"
-	"github.com/tiyee/AutoCert/internal/deployer"
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type fakeApplicant struct {
@@ -16,42 +16,58 @@ type fakeApplicant struct {
 	err   error
 }
 
-func (f *fakeApplicant) Apply() (*applicant.Certificate, error) {
+func (f *fakeApplicant) Apply(context.Context, provider.ApplyRequest) (*provider.Certificate, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &applicant.Certificate{}, nil
+	return &provider.Certificate{}, nil
 }
 
 type fakeDeployer struct {
-	certs                []deployer.CertStat
+	certs                []provider.CertStat
 	searchErr, deployErr error
 	deployed             int
 }
 
-func (f *fakeDeployer) Search(string) ([]deployer.CertStat, error) { return f.certs, f.searchErr }
-func (f *fakeDeployer) SetCertificate(applicant.Certificate)       {}
-func (f *fakeDeployer) Deploy(context.Context) error               { f.deployed++; return f.deployErr }
-func setupFlow(t *testing.T) (config.Config, *fakeApplicant, *fakeDeployer) {
-	a := &fakeApplicant{}
-	d := &fakeDeployer{}
-	platform := "test-" + t.Name()
-	applicant.RegisterApplicant(platform, func(...applicant.Option) applicant.IApplicant { return a })
-	deployer.RegisterDeployer(platform, func(...deployer.Option) (deployer.IDeployer, error) { return d, nil })
-	return config.Config{Platform: platform, Domain: "example.invalid"}, a, d
+func (f *fakeDeployer) Search(context.Context, string) ([]provider.CertStat, error) {
+	return f.certs, f.searchErr
+}
+func (f *fakeDeployer) Deploy(context.Context, string, *provider.Certificate) (provider.DeployResult, error) {
+	f.deployed++
+	return provider.Deployed, f.deployErr
+}
+
+func testWorkflow(t *testing.T, a provider.Applier, d provider.Deployer) workflow {
+	t.Helper()
+	r, err := provider.NewRegistry(
+		provider.Provider{Name: "test-dns", NewApplier: func(provider.ApplyConfig) (provider.Applier, error) { return a, nil }},
+		provider.Provider{Name: "test-cdn", NewDeployer: func(provider.DeployConfig) (provider.Deployer, error) { return d, nil }},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workflow{registry: r}
+}
+
+func setupFlow(t *testing.T) (workflow, config.Config, *fakeApplicant, *fakeDeployer) {
+	a, d := &fakeApplicant{}, &fakeDeployer{}
+	return testWorkflow(t, a, d), config.Config{DNSPlatform: "test-dns", DeployPlatform: "test-cdn", Domain: "example.invalid"}, a, d
 }
 func TestRenewChoosesLatest(t *testing.T) {
-	cfg, a, d := setupFlow(t)
-	d.certs = []deployer.CertStat{{LastTime: 1}, {LastTime: time.Now().Add(30 * 24 * time.Hour).Unix()}}
-	if err := Renew(cfg); err != nil {
+	w, cfg, a, d := setupFlow(t)
+	d.certs = []provider.CertStat{{LastTime: 1}, {LastTime: time.Now().Add(30 * 24 * time.Hour).Unix()}}
+	// 有效期充足时仅查询部署端，无需初始化申请客户端。
+	queryOnly := cfg
+	queryOnly.ApplyPlatform = "unavailable"
+	if err := w.renew(t.Context(), queryOnly); err != nil {
 		t.Fatal(err)
 	}
 	if a.calls != 0 || d.deployed != 0 {
 		t.Fatal("renewed despite valid certificate")
 	}
-	d.certs = []deployer.CertStat{{LastTime: time.Now().Add(time.Hour).Unix()}}
-	if err := Renew(cfg); err != nil {
+	d.certs = []provider.CertStat{{LastTime: time.Now().Add(time.Hour).Unix()}}
+	if err := w.renew(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	if a.calls != 1 || d.deployed != 1 {
@@ -59,30 +75,30 @@ func TestRenewChoosesLatest(t *testing.T) {
 	}
 }
 func TestFlowErrors(t *testing.T) {
-	cfg, a, d := setupFlow(t)
-	if Renew(cfg) == nil {
+	w, cfg, a, d := setupFlow(t)
+	if w.renew(t.Context(), cfg) == nil {
 		t.Fatal("empty search accepted")
 	}
 	d.searchErr = errors.New("query failed")
-	if Renew(cfg) == nil {
+	if w.renew(t.Context(), cfg) == nil {
 		t.Fatal("query failure lost")
 	}
 	d.searchErr = nil
-	d.certs = []deployer.CertStat{{LastTime: 1}}
+	d.certs = []provider.CertStat{{LastTime: 1}}
 	a.err = errors.New("apply failed")
-	if Renew(cfg) == nil || d.deployed != 0 {
+	if w.renew(t.Context(), cfg) == nil || d.deployed != 0 {
 		t.Fatal("application failure lost")
 	}
 	a.err = nil
 	d.deployErr = errors.New("deploy failed")
-	if CertOnly(cfg) == nil {
+	if w.certOnly(t.Context(), cfg) == nil {
 		t.Fatal("deployment failure lost")
 	}
 }
 func TestPreflightBeforeIssuing(t *testing.T) {
-	cfg, a, _ := setupFlow(t)
-	cfg.CDNPlatform = "unsupported"
-	if CertOnly(cfg) == nil || a.calls != 0 {
+	w, cfg, a, _ := setupFlow(t)
+	cfg.DeployPlatform = "unsupported"
+	if w.certOnly(t.Context(), cfg) == nil || a.calls != 0 {
 		t.Fatal("issued before validating deploy platform")
 	}
 }
@@ -93,26 +109,58 @@ type preflightDeployer struct {
 	checks int
 }
 
-func (f *preflightDeployer) Preflight(context.Context) error { f.checks++; return f.err }
-func (f *preflightDeployer) SelectRenewalCertificate(certs []deployer.CertStat) (deployer.CertStat, bool) {
+func (f *preflightDeployer) Preflight(context.Context, string) error { f.checks++; return f.err }
+func (f *preflightDeployer) SelectRenewalCertificate(certs []provider.CertStat) (provider.CertStat, bool) {
 	if len(certs) == 0 {
-		return deployer.CertStat{}, false
+		return provider.CertStat{}, false
 	}
 	return certs[0], true
 }
 func TestTargetPreflightBeforeACME(t *testing.T) {
-	cfg, a, d := setupFlow(t)
+	_, cfg, a, d := setupFlow(t)
 	checked := &preflightDeployer{fakeDeployer: d, err: errors.New("target missing")}
-	deployer.RegisterDeployer(cfg.Platform, func(...deployer.Option) (deployer.IDeployer, error) { return checked, nil })
-	if CertOnly(cfg) == nil || a.calls != 0 || checked.checks != 1 {
+
+	w := testWorkflow(t, a, checked)
+	if w.certOnly(t.Context(), cfg) == nil || a.calls != 0 || checked.checks != 1 {
 		t.Fatal("ACME called before target check")
 	}
 	checked.err = nil
-	d.certs = []deployer.CertStat{{LastTime: time.Now().Add(time.Hour).Unix()}, {LastTime: time.Now().Add(40 * 24 * time.Hour).Unix()}}
-	if err := Renew(cfg); err != nil {
+	d.certs = []provider.CertStat{{LastTime: time.Now().Add(time.Hour).Unix()}, {LastTime: time.Now().Add(40 * 24 * time.Hour).Unix()}}
+	if err := w.renew(t.Context(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	if a.calls != 1 || d.deployed != 1 {
 		t.Fatal("platform renewal selection ignored")
+	}
+}
+
+// uploadOnly 实现部署能力，可用于首次部署，但无法提供续期查询。
+type uploadOnly struct {
+	cert   *provider.Certificate
+	domain string
+}
+
+func (d *uploadOnly) Deploy(_ context.Context, domain string, cert *provider.Certificate) (provider.DeployResult, error) {
+	d.cert, d.domain = cert, domain
+	return provider.Uploaded, nil
+}
+
+func TestOneSidedProviders(t *testing.T) {
+	a, d := &fakeApplicant{}, &uploadOnly{}
+	w := testWorkflow(t, a, d)
+	cfg := config.Config{ApplyPlatform: "test-dns", DeployPlatform: "test-cdn", Domain: "example.invalid"}
+	if err := w.certOnly(t.Context(), cfg); err != nil || d.cert == nil || d.domain != cfg.Domain || a.calls != 1 {
+		t.Fatalf("first issuance: %v", err)
+	}
+	if err := w.renew(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "does not support certificate search") || a.calls != 1 {
+		t.Fatalf("renewal without search: %v", err)
+	}
+	cfg.DeployPlatform = "test-dns"
+	if err := w.certOnly(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "does not support deploy") || a.calls != 1 {
+		t.Fatalf("unsupported deployment: %v", err)
+	}
+	cfg.ApplyPlatform = "test-cdn"
+	if err := w.certOnly(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "does not support apply") || a.calls != 1 {
+		t.Fatalf("unsupported application: %v", err)
 	}
 }

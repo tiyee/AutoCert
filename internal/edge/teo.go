@@ -100,14 +100,14 @@ func (t *TEO) CreateTXT(ctx context.Context, fqdn, value string) (Record, error)
 	if rsp == nil || rsp.Response == nil || tea.StringValue(rsp.Response.RecordId) == "" {
 		return Record{}, fmt.Errorf("TEO returned no record ID")
 	}
-	return Record{SiteID: site.ID, ID: *rsp.Response.RecordId}, nil
+	return Record{Zone: site.ID, ID: *rsp.Response.RecordId}, nil
 }
 func (t *TEO) DeleteTXT(ctx context.Context, record Record) error {
-	if record.SiteID == "" || record.ID == "" {
+	if record.Zone == "" || record.ID == "" {
 		return fmt.Errorf("invalid TEO record handle")
 	}
 	req := teo.NewDeleteDnsRecordsRequest()
-	req.ZoneId = tea.String(record.SiteID)
+	req.ZoneId = tea.String(record.Zone)
 	req.RecordIds = []*string{tea.String(record.ID)}
 	rsp, err := t.client.DeleteDnsRecordsWithContext(ctx, req)
 	if err != nil {

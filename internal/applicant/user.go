@@ -2,6 +2,7 @@ package applicant
 
 import (
 	"crypto"
+
 	"github.com/go-acme/lego/v4/registration"
 )
 
@@ -21,16 +22,4 @@ func (u *User) GetRegistration() *registration.Resource {
 
 func (u *User) GetPrivateKey() crypto.PrivateKey {
 	return u.key
-}
-
-func (u *User) SetEmail(email string) {
-	u.Email = email
-}
-
-func (u *User) SetPrivateKey(privateKey crypto.PrivateKey) {
-	u.key = privateKey
-}
-
-func (u *User) SetRegistration(registration *registration.Resource) {
-	u.Registration = registration
 }

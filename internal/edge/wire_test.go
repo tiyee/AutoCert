@@ -16,6 +16,13 @@ import (
 	teo "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/teo/v20220901"
 )
 
+// 为每个本地 ESA 测试使用 httptest 自己的连接池。
+type esaTestHTTPClient struct{ client *http.Client }
+
+func (c esaTestHTTPClient) Call(req *http.Request, _ *http.Transport) (*http.Response, error) {
+	return c.client.Do(req)
+}
+
 // 使用真实 SDK 和本地 HTTP 服务检查序列化与 STS 签名，所有地址固定为 httptest 本机端点。
 func TestESASDKWire(t *testing.T) {
 	public, key, end := testCertificate(t, "www.example.com")
@@ -79,6 +86,7 @@ func TestESASDKWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	sdk := c.client.(*esa.Client)
+	sdk.HttpClient = esaTestHTTPClient{client: server.Client()}
 	sdk.Endpoint = tea.String(strings.TrimPrefix(server.URL, "http://"))
 	sdk.Protocol = tea.String("HTTP")
 	record, err := c.CreateTXT(context.Background(), "_acme-challenge.example.com", "fake-validation")
