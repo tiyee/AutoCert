@@ -7,9 +7,15 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      key_type:
+        description: 站点证书密钥类型，如 P-384，留空使用仓库变量 KEY_TYPE
+        required: false
+        type: string
 
 env:
 
+  KEY_TYPE: ${{ inputs.key_type || vars.KEY_TYPE }}
   EMAIL: ${{ secrets.EMAIL }}
   CDNAccessKeyId: ${{secrets.CDNACCESSKEYID}}
   CDNAccessKeySecret: ${{secrets.CDNACCESSKEYSECRET}}
@@ -46,40 +52,40 @@ jobs:
       run: go build -o AutoCert cmd/main.go
     - name: ${{ vars.DOMAINTOOLS || 'DOMAINTOOLS' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINTOOLS}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINTOOLS}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
     - name: ${{ vars.DOMAINCLASSROOMS || 'DOMAINCLASSROOMS' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINCLASSROOMS}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINCLASSROOMS}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
     - name: ${{ vars.DOMAINICUA || 'DOMAINICUA' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINICUA}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINICUA}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{env.DNSAccessKeyId}}" --dns-access-key-secret="${{env.DNSAccessKeySecret}}" --deploy-access-key-id="${{env.CDNAccessKeyId}}" --deploy-access-key-secret="${{env.CDNAccessKeySecret}}" --dns-security-token="${{ env.DNSSecurityToken }}" --deploy-security-token="${{ env.CDNSecurityToken }}"
     - name: ${{ vars.DOMAINSDREAM || 'DOMAINSDREAM' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSDREAM}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.AVAR_DNS_AK}}" --dns-access-key-secret="${{secrets.AVAR_DNS_SK}}" --deploy-access-key-id="${{secrets.AVAR_CDN_AK}}" --deploy-access-key-secret="${{secrets.AVAR_CDN_SK}}" --dns-security-token="${{ secrets.AVAR_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.AVAR_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSDREAM}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.AVAR_DNS_AK}}" --dns-access-key-secret="${{secrets.AVAR_DNS_SK}}" --deploy-access-key-id="${{secrets.AVAR_CDN_AK}}" --deploy-access-key-secret="${{secrets.AVAR_CDN_SK}}" --dns-security-token="${{ secrets.AVAR_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.AVAR_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINACDN || 'DOMAINACDN' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINACDN}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.AVAR_DNS_AK}}" --dns-access-key-secret="${{secrets.AVAR_DNS_SK}}" --deploy-access-key-id="${{secrets.AVAR_CDN_AK}}" --deploy-access-key-secret="${{secrets.AVAR_CDN_SK}}" --dns-security-token="${{ secrets.AVAR_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.AVAR_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINACDN}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.AVAR_DNS_AK}}" --dns-access-key-secret="${{secrets.AVAR_DNS_SK}}" --deploy-access-key-id="${{secrets.AVAR_CDN_AK}}" --deploy-access-key-secret="${{secrets.AVAR_CDN_SK}}" --dns-security-token="${{ secrets.AVAR_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.AVAR_CDN_SECURITY_TOKEN }}"
     
     
     
     - name: ${{ vars.DOMAINSJW || 'DOMAINSJW' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSJW}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSJW}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINSQTWL || 'DOMAINSQTWL' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSQTWL}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSQTWL}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINVQTWL || 'DOMAINVQTWL' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINVQTWL}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINVQTWL}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINGKZYB || 'DOMAINGKZYB' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINGKZYB}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINGKZYB}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.QT_DNS_AK}}" --dns-access-key-secret="${{secrets.QT_DNS_SK}}" --deploy-access-key-id="${{secrets.QT_CDN_AK}}" --deploy-access-key-secret="${{secrets.QT_CDN_SK}}" --dns-security-token="${{ secrets.QT_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.QT_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINSJOY || 'DOMAINSJOY' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSJOY}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SJOY_DNS_AK}}" --dns-access-key-secret="${{secrets.SJOY_DNS_SK}}" --deploy-access-key-id="${{secrets.SEED_CDN_AK}}" --deploy-access-key-secret="${{secrets.SEED_CDN_SK}}" --dns-platform=tencent --deploy-platform=aliyun --dns-security-token="${{ secrets.SJOY_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SEED_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSJOY}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SJOY_DNS_AK}}" --dns-access-key-secret="${{secrets.SJOY_DNS_SK}}" --deploy-access-key-id="${{secrets.SEED_CDN_AK}}" --deploy-access-key-secret="${{secrets.SEED_CDN_SK}}" --dns-platform=tencent --deploy-platform=aliyun --dns-security-token="${{ secrets.SJOY_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SEED_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINSSEED || 'DOMAINSSEED' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSSEED}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SSEED_DNS_AK}}" --dns-access-key-secret="${{secrets.SSEED_DNS_SK}}" --deploy-access-key-id="${{secrets.SEED_CDN_AK}}" --deploy-access-key-secret="${{secrets.SEED_CDN_SK}}" --dns-platform=tencent --deploy-platform=aliyun --dns-security-token="${{ secrets.SSEED_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SEED_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSSEED}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SSEED_DNS_AK}}" --dns-access-key-secret="${{secrets.SSEED_DNS_SK}}" --deploy-access-key-id="${{secrets.SEED_CDN_AK}}" --deploy-access-key-secret="${{secrets.SEED_CDN_SK}}" --dns-platform=tencent --deploy-platform=aliyun --dns-security-token="${{ secrets.SSEED_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SEED_CDN_SECURITY_TOKEN }}"
     - name: ${{ vars.DOMAINSJAYNA || 'DOMAINSJAYNA' }}
       continue-on-error: true
-      run: ./AutoCert --certonly --domain="${{vars.DOMAINSJAYNA}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SJAYNA_DNS_AK}}" --dns-access-key-secret="${{secrets.SJAYNA_DNS_SK}}" --deploy-access-key-id="${{secrets.SJAYNA_CDN_AK}}" --deploy-access-key-secret="${{secrets.SJAYNA_CDN_SK}}" --dns-security-token="${{ secrets.SJAYNA_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SJAYNA_CDN_SECURITY_TOKEN }}"
+      run: ./AutoCert --key-type="$KEY_TYPE" --certonly --domain="${{vars.DOMAINSJAYNA}}" --email="${{env.EMAIL}}" --product=cdn --dns-access-key-id="${{secrets.SJAYNA_DNS_AK}}" --dns-access-key-secret="${{secrets.SJAYNA_DNS_SK}}" --deploy-access-key-id="${{secrets.SJAYNA_CDN_AK}}" --deploy-access-key-secret="${{secrets.SJAYNA_CDN_SK}}" --dns-security-token="${{ secrets.SJAYNA_DNS_SECURITY_TOKEN }}" --deploy-security-token="${{ secrets.SJAYNA_CDN_SECURITY_TOKEN }}"

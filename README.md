@@ -40,17 +40,31 @@ AutoCert 通过 Let's Encrypt 的 DNS-01 验证申请 HTTPS 证书，并按配�
 | `CDNACCESSKEYID`、`CDNACCESSKEYSECRET` | 部署端 AK、SK |
 | `DNSSECURITYTOKEN`、`CDNSECURITYTOKEN` | 对应端使用临时凭据时填写 |
 
-也可以从自己的仓库目录用 GitHub CLI 触发示例工作流。以下命令检查 `www.example.com` 是否需要续期，并在需要签发时使用 P-384。工作流将输入 `key_type` 传给 Action 的环境变量 `KEY_TYPE`，对应 AutoCert 命令行参数 `--key-type`。
+也可以从自己的仓库目录用 GitHub CLI 触发示例工作流。以下命令检查 `www.example.com` 是否需要续期，并在需要签发时使用 P-384。
 
 ```sh
 gh workflow run example.yml -f operation=renew -f domain=www.example.com -f key_type=P-384
 ```
+
+在自己的工作流中，若已在 job 的 `env` 中配置域名、邮箱和凭据，可直接使用下面的续期步骤。`with.key_type` 为本次签发选择 P-384。
+
+```yaml
+- uses: tiyee/AutoCert@master
+  with:
+    key_type: P-384
+  env:
+    AUTOCERT_OPERATION: renew
+```
+
+首次申请时将 `AUTOCERT_OPERATION` 设为 `certonly`。`with.key_type` 优先于步骤或 job 的环境变量 `KEY_TYPE`。两者均为空时，Action 省略 `--key-type`，沿用 lego 默认值。固定使用 `tiyee/AutoCert@v1.1.2` 的工作流可通过 `env.KEY_TYPE` 指定类型。
 
 在自己的 job 中使用 `uses: tiyee/AutoCert@master` 时，Action 默认安装 Latest Release 并把 `AutoCert` 加入 PATH。要执行证书操作，在该步骤的 `env` 中设置 `AUTOCERT_OPERATION` 为 `certonly` 或 `renew`，并按示例传入域名、邮箱和凭据。续期步骤可设置 `AUTO_CREATE: 'true'` 开启缺证自动签发，所用 Release 需支持 `--auto-create`。使用符合发布规则的版本标签引用 Action 时，会下载同一标签的二进制文件。需要使用特定平台功能时，请确认所选 Release 包含该功能。[Action 定义](action.yml)
 
 ### 为多个域名定时续期
 
 仓库自带的批量工作流按域名分步运行。Fork 后，先在首次部署和所选续期工作流中保留自己的域名步骤，逐项核对域名变量、平台和 Secret 引用。
+
+批量工作流手动运行时可填写 `key_type`，对本次运行的所有域名生效。要让定时续期使用同一类型，在 **Settings → Secrets and variables → Actions → Variables** 中设置仓库变量 `KEY_TYPE`（例如 `P-384`）。手动输入留空或定时触发时读取该变量，变量也为空时使用 lego 默认值。
 
 | 工作流 | 用途 | 触发时间（北京时间） |
 | --- | --- | --- |
@@ -151,7 +165,7 @@ chmod 700 run.sh
 
 三个入口都需要 `--domain` 和 `--email`。在 shell 中给泛域名加引号，如 `--domain='*.example.com'`。使用独立申请入口时，请将输出保存到受限文件，并避免写入 Actions 日志。
 
-`--key-type` 选择新签发的站点证书密钥类型，支持 `P-256`、`P-384`、`RSA-2048`、`RSA-3072` 和 `RSA-4096`。省略或传空值时使用 lego 默认值（当前为 RSA-2048）。例如，`./run.sh --renew --key-type=P-384` 会在进入续期窗口后签发 P-384 证书。要让后续续期持续使用该类型，可在上述脚本的 `.env` 中写入 `KEY_TYPE=P-384`。使用 GitHub Action 时，可通过 `uses: tiyee/AutoCert@v1.1.2` 固定到支持该参数的版本，并在步骤的 `env` 中设置 `KEY_TYPE: P-384`。
+`--key-type` 选择新签发的站点证书密钥类型，支持 `P-256`、`P-384`、`RSA-2048`、`RSA-3072` 和 `RSA-4096`。省略或传空值时使用 lego 默认值（当前为 RSA-2048）。例如，`./run.sh --renew --key-type=P-384` 会在进入续期窗口后签发 P-384 证书。要让后续续期持续使用该类型，可在上述脚本的 `.env` 中写入 `KEY_TYPE=P-384`。
 
 <details>
 <summary>旧脚本的参数兼容规则</summary>

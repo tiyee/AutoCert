@@ -54,11 +54,12 @@ jobs:
     steps:
       - name: 申请或续期证书
         uses: tiyee/AutoCert@master
+        with:
+          key_type: ${{ inputs.key_type }}
         env:
           AUTOCERT_OPERATION: ${{ inputs.operation }}
           PLATFORM: ${{ inputs.platform }}
           DOMAIN: ${{ inputs.domain }}
-          KEY_TYPE: ${{ inputs.key_type }}
           DNS_PLATFORM: ${{ inputs.dns_platform }}
           CDN_PLATFORM: ${{ inputs.cdn_platform }}
           DNS_SITE_ID: ${{ inputs.dns_site_id }}

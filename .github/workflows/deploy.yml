@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '30 5 */15 * *'
   workflow_dispatch:
+    inputs:
+      key_type:
+        description: 站点证书密钥类型，如 P-384，留空使用仓库变量 KEY_TYPE
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -13,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       AUTOCERT_OPERATION: renew
+      KEY_TYPE: ${{ inputs.key_type || vars.KEY_TYPE }}
       EMAIL: ${{ secrets.EMAIL }}
     steps:
       - name: ${{ vars.DOMAINTOOLS || 'DOMAINTOOLS' }}

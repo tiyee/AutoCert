@@ -1,5 +1,10 @@
 name: AutoCert 安装、HTTPS 证书申请与续期
 description: 安装 AutoCert 并将其加入 PATH。将 AUTOCERT_OPERATION 设为 certonly 可首次申请并部署证书，设为 renew 可检查证书并按需续期部署。
+inputs:
+  key_type:
+    description: 站点证书密钥类型，可选 P-256、P-384、RSA-2048、RSA-3072 或 RSA-4096
+    required: false
+    default: ''
 branding:
   icon: package
   color: blue
@@ -53,6 +58,8 @@ runs:
     - name: 申请或续期证书
       if: env.AUTOCERT_OPERATION != ''
       shell: bash
+      env:
+        ACTION_KEY_TYPE: ${{ inputs.key_type }}
       run: |
         case "$AUTOCERT_OPERATION" in
           renew|certonly) ;;
@@ -63,7 +70,8 @@ runs:
           extra_args+=(--auto-create)
         fi
         if [[ -n ${EXTRA:-} ]]; then extra_args+=("--extra=$EXTRA"); fi
-        if [[ -n ${KEY_TYPE:-} ]]; then extra_args+=("--key-type=$KEY_TYPE"); fi
+        key_type=${ACTION_KEY_TYPE:-${KEY_TYPE:-}}
+        if [[ -n $key_type ]]; then extra_args+=("--key-type=$key_type"); fi
         AutoCert "${extra_args[@]}" "--$AUTOCERT_OPERATION" --domain="${DOMAIN:?请配置 DOMAIN}" --email="${EMAIL:?请配置 EMAIL}" --product="${PRODUCT-cdn}" \
           --platform="${PLATFORM:-aliyun}" --dns-platform="${DNS_PLATFORM:-}" --cdn-platform="${CDN_PLATFORM:-}" \
           --dns-site-id="${DNS_SITE_ID:-}" --cdn-site-id="${CDN_SITE_ID:-}" \
