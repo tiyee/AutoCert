@@ -25,6 +25,7 @@ var (
 	version               = flag.Bool("version", false, "Show version and exit")
 	domain                = flag.String("domain", "", "Domain name to obtain the certificate for")
 	email                 = flag.String("email", "", "Email address to obtain the certificate for")
+	keyType               = flag.String("key-type", "", "Site certificate key type: P-256, P-384, RSA-2048, RSA-3072 or RSA-4096 (empty uses the lego default)")
 	product               = flag.String("product", "", "Product name to obtain the certificate for")
 	dnsSecurityToken      = flag.String("dns-security-token", "", "Optional DNS STS security/session token")
 	deploySecurityToken   = flag.String("deploy-security-token", "", "Optional certificate STS security/session token")
@@ -65,6 +66,11 @@ func InitCLI() bool {
 		fmt.Fprintf(os.Stderr, "[%s] --extra: %v\n", *domain, err)
 		return false
 	}
+	certKeyType, err := config.ParseKeyType(*keyType)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[%s] --key-type: %v\n", *domain, err)
+		return false
+	}
 	Cfg = config.Config{
 		Extra:          options,
 		DNSSiteID:      *dnsSiteID,
@@ -80,6 +86,7 @@ func InitCLI() bool {
 		Renew:          *renew,
 		Domain:         *domain,
 		Email:          *email,
+		KeyType:        certKeyType,
 		Product:        *product,
 		DNSCredentials: config.ICredentials{
 			SecurityToken:   *dnsSecurityToken,

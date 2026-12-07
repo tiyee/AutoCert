@@ -63,6 +63,7 @@ runs:
           extra_args+=(--auto-create)
         fi
         if [[ -n ${EXTRA:-} ]]; then extra_args+=("--extra=$EXTRA"); fi
+        if [[ -n ${KEY_TYPE:-} ]]; then extra_args+=("--key-type=$KEY_TYPE"); fi
         AutoCert "${extra_args[@]}" "--$AUTOCERT_OPERATION" --domain="${DOMAIN:?请配置 DOMAIN}" --email="${EMAIL:?请配置 EMAIL}" --product="${PRODUCT-cdn}" \
           --platform="${PLATFORM:-aliyun}" --dns-platform="${DNS_PLATFORM:-}" --cdn-platform="${CDN_PLATFORM:-}" \
           --dns-site-id="${DNS_SITE_ID:-}" --cdn-site-id="${CDN_SITE_ID:-}" \

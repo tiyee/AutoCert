@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-acme/lego/v4/certcrypto"
 	"github.com/go-acme/lego/v4/certificate"
 	"github.com/go-acme/lego/v4/challenge/dns01"
 	"github.com/go-acme/lego/v4/lego"
@@ -37,8 +38,7 @@ func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provid
 		return nil, err
 	}
 	user := &User{Email: req.Email, key: privateKey}
-	config := lego.NewConfig(user)
-	client, err := lego.NewClient(config)
+	client, err := lego.NewClient(newLegoConfig(user, req.KeyType))
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +80,14 @@ func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provid
 		IssuerCertificate: string(certificates.IssuerCertificate),
 		Csr:               string(certificates.CSR),
 	}, nil
+}
+
+func newLegoConfig(user *User, keyType certcrypto.KeyType) *lego.Config {
+	cfg := lego.NewConfig(user)
+	if keyType != "" {
+		cfg.Certificate.KeyType = keyType
+	}
+	return cfg
 }
 
 func certificateDomains(domain string) []string {

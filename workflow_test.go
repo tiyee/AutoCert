@@ -7,17 +7,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-acme/lego/v4/certcrypto"
+
 	"github.com/tiyee/AutoCert/internal/config"
 	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type fakeApplicant struct {
-	calls int
-	err   error
+	calls   int
+	err     error
+	request provider.ApplyRequest
 }
 
-func (f *fakeApplicant) Apply(context.Context, provider.ApplyRequest) (*provider.Certificate, error) {
+func (f *fakeApplicant) Apply(_ context.Context, req provider.ApplyRequest) (*provider.Certificate, error) {
 	f.calls++
+	f.request = req
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -56,6 +60,7 @@ func setupFlow(t *testing.T) (workflow, config.Config, *fakeApplicant, *fakeDepl
 }
 func TestRenewChoosesLatest(t *testing.T) {
 	w, cfg, a, d := setupFlow(t)
+	cfg.KeyType = certcrypto.EC384
 	d.certs = []provider.CertStat{{LastTime: 1}, {LastTime: time.Now().Add(30 * 24 * time.Hour).Unix()}}
 	// 有效期充足时仅查询部署端，无需初始化申请客户端。
 	queryOnly := cfg
@@ -72,6 +77,9 @@ func TestRenewChoosesLatest(t *testing.T) {
 	}
 	if a.calls != 1 || d.deployed != 1 {
 		t.Fatal("renewal not deployed")
+	}
+	if a.request.KeyType != cfg.KeyType {
+		t.Fatalf("renewal requested key type %q, want %q", a.request.KeyType, cfg.KeyType)
 	}
 }
 func TestFlowErrors(t *testing.T) {

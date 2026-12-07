@@ -36,7 +36,7 @@ func (w workflow) deployer(cfg config.Config) (provider.Deployer, error) {
 }
 
 func apply(ctx context.Context, cfg config.Config, a provider.Applier) (*provider.Certificate, error) {
-	cert, err := a.Apply(ctx, provider.ApplyRequest{Domain: cfg.Domain, Email: cfg.Email})
+	cert, err := a.Apply(ctx, provider.ApplyRequest{Domain: cfg.Domain, Email: cfg.Email, KeyType: cfg.KeyType})
 	if err != nil {
 		return nil, fmt.Errorf("apply: %w", err)
 	}

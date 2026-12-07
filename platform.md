@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | `--domain` | `DOMAIN` | 必填。命令行中的泛域名需加引号，如 `'*.example.com'` |
 | `--email` | `EMAIL` | 必填。申请、续期和查询均需传入 |
+| `--key-type` | `KEY_TYPE` | 可选。指定首次申请或续期签发的站点证书密钥类型，如 `P-384`。留空使用 lego 默认值 |
 | `--dns-platform` | `DNS_PLATFORM` | 选择上表支持 DNS 验证的平台 |
 | `--dns-access-key-id` / `--dns-access-key-secret` | `DNS_ACCESS_KEY_ID` / `DNS_ACCESS_KEY_SECRET` | DNS 账号的 AK/SK |
 | `--dns-security-token` | `DNS_SECURITY_TOKEN` | 使用 DNS 临时凭据时填写配套的 STS Token |

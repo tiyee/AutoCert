@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/go-acme/lego/v4/certcrypto"
+
 	"github.com/tiyee/AutoCert/internal/config"
 )
 
@@ -38,7 +40,10 @@ type ApplyConfig struct {
 
 type DeployConfig = Options
 
-type ApplyRequest struct{ Domain, Email string }
+type ApplyRequest struct {
+	Domain, Email string
+	KeyType       certcrypto.KeyType
+}
 
 type Applier interface {
 	Apply(context.Context, ApplyRequest) (*Certificate, error)

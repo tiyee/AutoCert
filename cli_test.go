@@ -7,20 +7,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-acme/lego/v4/certcrypto"
+
 	"github.com/tiyee/AutoCert/internal/config"
 )
 
 func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 	oldArgs, oldCfg := os.Args, Cfg
 	oldDomain, oldEmail, oldVersion, oldRenew := *domain, *email, *version, *renew
-	oldCertOnly, oldAutoCreate := *certOnly, *autoCreate
+	oldCertOnly, oldAutoCreate, oldKeyType := *certOnly, *autoCreate, *keyType
 	oldPlatform, oldDNS, oldCDN := *platform, *dnsPlatform, *cdnPlatform
 	oldApply, oldDeploy, oldLegacyDeploy := *applyPlatform, *deployPlatform, *legacyDeployPlatform
 	oldName, oldHandling := flag.CommandLine.Name(), flag.CommandLine.ErrorHandling()
 	t.Cleanup(func() {
 		os.Args, Cfg = oldArgs, oldCfg
 		*domain, *email, *version, *renew = oldDomain, oldEmail, oldVersion, oldRenew
-		*certOnly, *autoCreate = oldCertOnly, oldAutoCreate
+		*certOnly, *autoCreate, *keyType = oldCertOnly, oldAutoCreate, oldKeyType
 		*platform, *dnsPlatform, *cdnPlatform = oldPlatform, oldDNS, oldCDN
 		*applyPlatform, *deployPlatform, *legacyDeployPlatform = oldApply, oldDeploy, oldLegacyDeploy
 		flag.CommandLine.Init(oldName, oldHandling)
@@ -32,6 +34,7 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 		want                  bool
 		wantApply, wantDeploy string
 		wantAutoCreate        bool
+		wantKeyType           certcrypto.KeyType
 	}{
 		{name: "missing domain and email"},
 		{name: "missing email", args: []string{"--domain=example.invalid"}},
@@ -41,6 +44,13 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 		{name: "unknown flag", args: []string{"--unknown-option"}},
 		{name: "invalid flag value", args: []string{"--certonly=invalid"}},
 		{name: "valid", want: true, wantApply: "aliyun", wantDeploy: "aliyun"},
+		{name: "empty key type", args: []string{"--key-type="}, want: true, wantApply: "aliyun", wantDeploy: "aliyun"},
+		{name: "P-384", args: []string{"--key-type=P-384"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantKeyType: certcrypto.EC384},
+		{name: "lego EC alias", args: []string{"--key-type=ec256"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantKeyType: certcrypto.EC256},
+		{name: "RSA-2048", args: []string{"--key-type=RSA-2048"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantKeyType: certcrypto.RSA2048},
+		{name: "RSA3072", args: []string{"--key-type=rsa3072"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantKeyType: certcrypto.RSA3072},
+		{name: "RSA size", args: []string{"--key-type=4096"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantKeyType: certcrypto.RSA4096},
+		{name: "unsupported key type", args: []string{"--domain=example.invalid", "--email=test@example.invalid", "--key-type=P-521"}},
 		{name: "renew with auto-create", args: []string{"--renew", "--auto-create"}, want: true, wantApply: "aliyun", wantDeploy: "aliyun", wantAutoCreate: true},
 		{name: "shared platform", args: []string{"--platform=esa"}, want: true, wantApply: "esa", wantDeploy: "esa"},
 		{name: "legacy split", args: []string{"--dns-platform=tencent", "--cdn-platform=teo"}, want: true, wantApply: "tencent", wantDeploy: "teo"},
@@ -55,7 +65,7 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			*domain, *email, *version = "", "", false
-			*certOnly, *autoCreate = false, false
+			*certOnly, *autoCreate, *keyType = false, false, ""
 			*platform, *dnsPlatform, *cdnPlatform = "aliyun", "", ""
 			*applyPlatform, *deployPlatform, *legacyDeployPlatform = "", "", ""
 			os.Args = append([]string{"autocert"}, tc.args...)
@@ -67,6 +77,9 @@ func TestInitCLIReturnsWithoutExiting(t *testing.T) {
 			}
 			if tc.want && Cfg.AutoCreate != tc.wantAutoCreate {
 				t.Fatalf("AutoCreate = %v, want %v", Cfg.AutoCreate, tc.wantAutoCreate)
+			}
+			if tc.want && Cfg.KeyType != tc.wantKeyType {
+				t.Fatalf("KeyType = %q, want %q", Cfg.KeyType, tc.wantKeyType)
 			}
 			if tc.want && (Cfg.ApplyPlatform != tc.wantApply || Cfg.DeployPlatform != tc.wantDeploy) {
 				t.Fatalf("resolved platforms = (%q, %q), want (%q, %q)", Cfg.ApplyPlatform, Cfg.DeployPlatform, tc.wantApply, tc.wantDeploy)

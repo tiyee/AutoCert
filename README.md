@@ -93,6 +93,9 @@ CDN_ACCESS_KEY_SECRET='YOUR_DEPLOY_ACCESS_KEY_SECRET'
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source ./.env
+if [[ -n ${KEY_TYPE:-} ]]; then
+  set -- "--key-type=$KEY_TYPE" "$@"
+fi
 if [[ -n ${EXTRA:-} ]]; then
   set -- "--extra=$EXTRA" "$@"
 fi
@@ -139,7 +142,9 @@ chmod 700 run.sh
 | `./cmd/apply` | 仅申请，输出包含私钥的申请结果 | DNS |
 | `./cmd/deploy` | 仅查询，输出证书 ID、名称、指纹及是否达到续期阈值 | 部署 |
 
-三个入口都需要 `--domain` 和 `--email`。在 shell 中给泛域名加引号，如 `--domain='*.example.com'`。签发的证书使用 RSA 2048 密钥。使用独立申请入口时，请将输出保存到受限文件，并避免写入 Actions 日志。
+三个入口都需要 `--domain` 和 `--email`。在 shell 中给泛域名加引号，如 `--domain='*.example.com'`。使用独立申请入口时，请将输出保存到受限文件，并避免写入 Actions 日志。
+
+`--key-type` 选择新签发的站点证书密钥类型，支持 `P-256`、`P-384`、`RSA-2048`、`RSA-3072` 和 `RSA-4096`。省略或传空值时使用 lego 默认值（当前为 RSA-2048）。例如，`./run.sh --renew --key-type=P-384` 会在进入续期窗口后签发 P-384 证书。要让后续续期持续使用该类型，可在上述脚本的 `.env` 中写入 `KEY_TYPE=P-384`。使用 GitHub Action 时，可通过 `uses: tiyee/AutoCert@v1.1.2` 固定到支持该参数的版本，并在步骤的 `env` 中设置 `KEY_TYPE: P-384`。
 
 <details>
 <summary>旧脚本的参数兼容规则</summary>
