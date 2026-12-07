@@ -31,6 +31,7 @@ AutoCert 通过 Let's Encrypt 的 DNS-01 验证申请 HTTPS 证书，并按配�
 1. 将[单域名示例工作流](.github/workflows/example.yml)放入自己仓库的 `.github/workflows/` 目录并启用 Actions。也可直接在本仓库的 Fork 中使用该示例。
 2. 在 **Settings → Secrets and variables → Actions** 中添加下表的 Repository Secrets。
 3. 在 **Actions → AutoCert 申请与续期示例 → Run workflow** 中填写域名。首次选择 `certonly`，后续选择 `renew`。DNS 和部署平台可以分别指定。泛域名在表单中直接填 `*.example.com`。
+4. 在“站点证书密钥类型”（`key_type`）中填写新证书要使用的类型，例如 `P-384`。可选值为 `P-256`、`P-384`、`RSA-2048`、`RSA-3072`、`RSA-4096`。留空时沿用 lego 默认值（当前为 RSA-2048）。选择 `renew` 时，该设置在下次实际签发时生效。
 
 | 示例读取的 Secret | 用途 |
 | --- | --- |
@@ -38,6 +39,12 @@ AutoCert 通过 Let's Encrypt 的 DNS-01 验证申请 HTTPS 证书，并按配�
 | `DNSACCESSKEYID`、`DNSACCESSKEYSECRET` | DNS 端 AK、SK |
 | `CDNACCESSKEYID`、`CDNACCESSKEYSECRET` | 部署端 AK、SK |
 | `DNSSECURITYTOKEN`、`CDNSECURITYTOKEN` | 对应端使用临时凭据时填写 |
+
+也可以从自己的仓库目录用 GitHub CLI 触发示例工作流。以下命令检查 `www.example.com` 是否需要续期，并在需要签发时使用 P-384。工作流将输入 `key_type` 传给 Action 的环境变量 `KEY_TYPE`，对应 AutoCert 命令行参数 `--key-type`。
+
+```sh
+gh workflow run example.yml -f operation=renew -f domain=www.example.com -f key_type=P-384
+```
 
 在自己的 job 中使用 `uses: tiyee/AutoCert@master` 时，Action 默认安装 Latest Release 并把 `AutoCert` 加入 PATH。要执行证书操作，在该步骤的 `env` 中设置 `AUTOCERT_OPERATION` 为 `certonly` 或 `renew`，并按示例传入域名、邮箱和凭据。续期步骤可设置 `AUTO_CREATE: 'true'` 开启缺证自动签发，所用 Release 需支持 `--auto-create`。使用符合发布规则的版本标签引用 Action 时，会下载同一标签的二进制文件。需要使用特定平台功能时，请确认所选 Release 包含该功能。[Action 定义](action.yml)
 
