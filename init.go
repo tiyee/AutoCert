@@ -25,7 +25,7 @@ var (
 	version               = flag.Bool("version", false, "Show version and exit")
 	domain                = flag.String("domain", "", "Domain name to obtain the certificate for")
 	email                 = flag.String("email", "", "Email address to obtain the certificate for")
-	keyType               = flag.String("key-type", "", "Site certificate key type: P-256, P-384, RSA-2048, RSA-3072 or RSA-4096 (empty uses the lego default)")
+	keyType               = flag.String("key-type", "", "Site certificate key type: P-256, P-384, RSA-2048, RSA-3072 or RSA-4096 (default RSA-2048)")
 	product               = flag.String("product", "", "Product name to obtain the certificate for")
 	dnsSecurityToken      = flag.String("dns-security-token", "", "Optional DNS STS security/session token")
 	deploySecurityToken   = flag.String("deploy-security-token", "", "Optional certificate STS security/session token")

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	cdn "github.com/alibabacloud-go/cdn-20180510/v5/client"
-	util "github.com/alibabacloud-go/tea-utils/v2/service"
+	cdn "github.com/alibabacloud-go/cdn-20180510/v10/client"
+	"github.com/alibabacloud-go/tea/dara"
 	"github.com/alibabacloud-go/tea/tea"
 
 	"github.com/tiyee/AutoCert/internal/provider"
@@ -17,13 +17,13 @@ type fakeAliyunAPI struct {
 	domain   string
 }
 
-func (f *fakeAliyunAPI) SetCdnDomainSSLCertificateWithOptions(req *cdn.SetCdnDomainSSLCertificateRequest, _ *util.RuntimeOptions) (*cdn.SetCdnDomainSSLCertificateResponse, error) {
+func (f *fakeAliyunAPI) SetCdnDomainSSLCertificateWithOptions(req *cdn.SetCdnDomainSSLCertificateRequest, _ *dara.RuntimeOptions) (*cdn.SetCdnDomainSSLCertificateResponse, error) {
 	if tea.StringValue(req.DomainName) != "example.invalid" || tea.StringValue(req.SSLPub) != "fake-cert" || tea.StringValue(req.SSLPri) != "fake-key" {
 		return nil, errors.New("wrong certificate or domain")
 	}
 	return &cdn.SetCdnDomainSSLCertificateResponse{StatusCode: new(int32(200))}, nil
 }
-func (f *fakeAliyunAPI) DescribeDomainCertificateInfoWithOptions(req *cdn.DescribeDomainCertificateInfoRequest, _ *util.RuntimeOptions) (*cdn.DescribeDomainCertificateInfoResponse, error) {
+func (f *fakeAliyunAPI) DescribeDomainCertificateInfoWithOptions(req *cdn.DescribeDomainCertificateInfoRequest, _ *dara.RuntimeOptions) (*cdn.DescribeDomainCertificateInfoResponse, error) {
 	f.domain = tea.StringValue(req.DomainName)
 	return f.response, nil
 }

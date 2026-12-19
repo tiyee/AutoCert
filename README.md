@@ -31,7 +31,7 @@ AutoCert 通过 Let's Encrypt 的 DNS-01 验证申请 HTTPS 证书，并按配�
 1. 将[单域名示例工作流](.github/workflows/example.yml)放入自己仓库的 `.github/workflows/` 目录并启用 Actions。也可直接在本仓库的 Fork 中使用该示例。
 2. 在 **Settings → Secrets and variables → Actions** 中添加下表的 Repository Secrets。
 3. 在 **Actions → AutoCert 申请与续期示例 → Run workflow** 中填写域名。首次选择 `certonly`，后续选择 `renew`。DNS 和部署平台可以分别指定。泛域名在表单中直接填 `*.example.com`。
-4. 在“站点证书密钥类型”（`key_type`）中填写新证书要使用的类型，例如 `P-384`。可选值为 `P-256`、`P-384`、`RSA-2048`、`RSA-3072`、`RSA-4096`。留空时沿用 lego 默认值（当前为 RSA-2048）。选择 `renew` 时，该设置在下次实际签发时生效。
+4. 在“站点证书密钥类型”（`key_type`）中填写新证书要使用的类型，例如 `P-384`。可选值为 `P-256`、`P-384`、`RSA-2048`、`RSA-3072`、`RSA-4096`。留空时默认使用 `RSA-2048`。选择 `renew` 时，该设置在下次实际签发时生效。
 
 | 示例读取的 Secret | 用途 |
 | --- | --- |
@@ -56,7 +56,7 @@ gh workflow run example.yml -f operation=renew -f domain=www.example.com -f key_
     AUTOCERT_OPERATION: renew
 ```
 
-首次申请时将 `AUTOCERT_OPERATION` 设为 `certonly`。`with.key_type` 优先于步骤或 job 的环境变量 `KEY_TYPE`。两者均为空时，Action 省略 `--key-type`，沿用 lego 默认值。固定使用 `tiyee/AutoCert@v1.1.2` 的工作流可通过 `env.KEY_TYPE` 指定类型。
+首次申请时将 `AUTOCERT_OPERATION` 设为 `certonly`。`with.key_type` 优先于步骤或 job 的环境变量 `KEY_TYPE`。两者均为空时，Action 省略 `--key-type`，由 AutoCert 默认使用 `RSA-2048`。固定使用 `tiyee/AutoCert@v1.1.2` 的工作流可通过 `env.KEY_TYPE` 指定类型。
 
 在自己的 job 中使用 `uses: tiyee/AutoCert@master` 时，Action 默认安装 Latest Release 并把 `AutoCert` 加入 PATH。要执行证书操作，在该步骤的 `env` 中设置 `AUTOCERT_OPERATION` 为 `certonly` 或 `renew`，并按示例传入域名、邮箱和凭据。续期步骤可设置 `AUTO_CREATE: 'true'` 开启缺证自动签发，所用 Release 需支持 `--auto-create`。使用符合发布规则的版本标签引用 Action 时，会下载同一标签的二进制文件。需要使用特定平台功能时，请确认所选 Release 包含该功能。[Action 定义](action.yml)
 
@@ -64,7 +64,7 @@ gh workflow run example.yml -f operation=renew -f domain=www.example.com -f key_
 
 仓库自带的批量工作流按域名分步运行。Fork 后，先在首次部署和所选续期工作流中保留自己的域名步骤，逐项核对域名变量、平台和 Secret 引用。
 
-批量工作流手动运行时可填写 `key_type`，对本次运行的所有域名生效。要让定时续期使用同一类型，在 **Settings → Secrets and variables → Actions → Variables** 中设置仓库变量 `KEY_TYPE`（例如 `P-384`）。手动输入留空或定时触发时读取该变量，变量也为空时使用 lego 默认值。
+批量工作流手动运行时可填写 `key_type`，对本次运行的所有域名生效。要让定时续期使用同一类型，在 **Settings → Secrets and variables → Actions → Variables** 中设置仓库变量 `KEY_TYPE`（例如 `P-384`）。手动输入留空或定时触发时读取该变量，变量也为空时使用 `RSA-2048`。
 
 | 工作流 | 用途 | 触发时间（北京时间） |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ chmod 700 run.sh
 
 三个入口都需要 `--domain` 和 `--email`。在 shell 中给泛域名加引号，如 `--domain='*.example.com'`。使用独立申请入口时，请将输出保存到受限文件，并避免写入 Actions 日志。
 
-`--key-type` 选择新签发的站点证书密钥类型，支持 `P-256`、`P-384`、`RSA-2048`、`RSA-3072` 和 `RSA-4096`。省略或传空值时使用 lego 默认值（当前为 RSA-2048）。例如，`./run.sh --renew --key-type=P-384` 会在进入续期窗口后签发 P-384 证书。要让后续续期持续使用该类型，可在上述脚本的 `.env` 中写入 `KEY_TYPE=P-384`。
+`--key-type` 选择新签发的站点证书密钥类型，支持 `P-256`、`P-384`、`RSA-2048`、`RSA-3072` 和 `RSA-4096`。省略或传空值时默认使用 `RSA-2048`。例如，`./run.sh --renew --key-type=P-384` 会在进入续期窗口后签发 P-384 证书。要让后续续期持续使用该类型，可在上述脚本的 `.env` 中写入 `KEY_TYPE=P-384`。
 
 <details>
 <summary>旧脚本的参数兼容规则</summary>

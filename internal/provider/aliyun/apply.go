@@ -9,7 +9,7 @@ import (
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
 	"github.com/alibabacloud-go/tea/dara"
 	"github.com/alibabacloud-go/tea/tea"
-	alidns "github.com/go-acme/alidns-20150109/v4/client"
+	alidns "github.com/go-acme/alidns-20150109/v5/client"
 
 	"github.com/tiyee/AutoCert/internal/applicant"
 	"github.com/tiyee/AutoCert/internal/provider"
@@ -36,7 +36,7 @@ func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
 }
 
 func (s *dnsStore) CreateTXT(ctx context.Context, fqdn, value string) (applicant.Record, error) {
-	zone, rr, err := applicant.RecordLocation(fqdn)
+	zone, rr, err := applicant.RecordLocation(ctx, fqdn)
 	if err != nil {
 		return applicant.Record{}, err
 	}

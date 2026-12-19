@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-acme/lego/v4/challenge/dns01"
+	"github.com/go-acme/lego/v5/challenge/dns01"
 )
 
 type Record struct{ Zone, ID string }
@@ -22,20 +22,15 @@ type ownedDNSProvider struct {
 	timeout time.Duration
 	mu      sync.Mutex
 	records map[string]recordLease
-	create  func(fqdn, value string) (Record, error)
-	remove  func(Record) error
+	create  func(context.Context, string, string) (Record, error)
+	remove  func(context.Context, Record) error
 }
 
-func (a *Applier) challenge(ctx context.Context) *ownedDNSProvider {
+func (a *Applier) challenge() *ownedDNSProvider {
 	return &ownedDNSProvider{
 		timeout: a.PropagationTimeout,
-		create:  func(fqdn, value string) (Record, error) { return a.DNS.CreateTXT(ctx, fqdn, value) },
-		remove: func(r Record) error {
-			// 即使申请被取消也要给当前记录一次有时限的清理机会。
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			defer cancel()
-			return a.DNS.DeleteTXT(cleanup, r)
-		},
+		create:  a.DNS.CreateTXT,
+		remove:  a.DNS.DeleteTXT,
 	}
 }
 
@@ -45,7 +40,7 @@ func (p *ownedDNSProvider) Timeout() (time.Duration, time.Duration) {
 func leaseKey(domain, keyAuth string) string {
 	return strings.ToLower(strings.TrimSuffix(domain, ".")) + "\x00" + keyAuth
 }
-func (p *ownedDNSProvider) Present(domain, token, keyAuth string) error {
+func (p *ownedDNSProvider) Present(ctx context.Context, domain, token, keyAuth string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := leaseKey(domain, keyAuth)
@@ -54,8 +49,8 @@ func (p *ownedDNSProvider) Present(domain, token, keyAuth string) error {
 		p.records[key] = lease
 		return nil
 	}
-	info := dns01.GetChallengeInfo(domain, keyAuth)
-	record, err := p.create(info.EffectiveFQDN, info.Value)
+	info := dns01.GetChallengeInfo(ctx, domain, keyAuth)
+	record, err := p.create(ctx, info.EffectiveFQDN, info.Value)
 	if err != nil {
 		return err
 	}
@@ -68,7 +63,7 @@ func (p *ownedDNSProvider) Present(domain, token, keyAuth string) error {
 	p.records[key] = recordLease{record: record, users: 1}
 	return nil
 }
-func (p *ownedDNSProvider) CleanUp(domain, token, keyAuth string) error {
+func (p *ownedDNSProvider) CleanUp(ctx context.Context, domain, token, keyAuth string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := leaseKey(domain, keyAuth)
@@ -81,14 +76,17 @@ func (p *ownedDNSProvider) CleanUp(domain, token, keyAuth string) error {
 		p.records[key] = lease
 		return nil
 	}
-	if err := p.remove(lease.record); err != nil {
+	// 即使申请被取消也要给当前记录一次有时限的清理机会。
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	if err := p.remove(cleanup, lease.record); err != nil {
 		return err
 	}
 	delete(p.records, key)
 	return nil
 }
-func RecordLocation(fqdn string) (string, string, error) {
-	zone, err := dns01.FindZoneByFqdn(fqdn)
+func RecordLocation(ctx context.Context, fqdn string) (string, string, error) {
+	zone, err := dns01.DefaultClient().FindZoneByFqdn(ctx, fqdn)
 	if err != nil {
 		return "", "", err
 	}

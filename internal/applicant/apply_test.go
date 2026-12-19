@@ -3,20 +3,24 @@ package applicant
 import (
 	"testing"
 
-	"github.com/go-acme/lego/v4/certcrypto"
-	"github.com/go-acme/lego/v4/lego"
+	"github.com/go-acme/lego/v5/certcrypto"
+
+	"github.com/tiyee/AutoCert/internal/provider"
 )
 
-func TestLegoCertificateKeyType(t *testing.T) {
-	user := &User{Email: "test@example.invalid"}
+func TestObtainRequest(t *testing.T) {
 	for _, tc := range []struct {
 		keyType, want certcrypto.KeyType
 	}{
-		{"", lego.NewConfig(user).Certificate.KeyType},
+		{"", certcrypto.RSA2048},
 		{certcrypto.EC384, certcrypto.EC384},
 	} {
-		if got := newLegoConfig(user, tc.keyType).Certificate.KeyType; got != tc.want {
-			t.Errorf("key type %q: got %q, want %q", tc.keyType, got, tc.want)
+		req := newObtainRequest(provider.ApplyRequest{Domain: "example.invalid", KeyType: tc.keyType})
+		if req.KeyType != tc.want {
+			t.Errorf("key type %q: got %q, want %q", tc.keyType, req.KeyType, tc.want)
+		}
+		if !req.Bundle || !req.EnableCommonName || len(req.Domains) != 1 || req.Domains[0] != "example.invalid" {
+			t.Error("expected bundled certificate with the requested common name")
 		}
 	}
 }

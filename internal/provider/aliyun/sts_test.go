@@ -3,7 +3,7 @@ package aliyun
 import (
 	"testing"
 
-	cdn "github.com/alibabacloud-go/cdn-20180510/v5/client"
+	cdn "github.com/alibabacloud-go/cdn-20180510/v10/client"
 
 	"github.com/tiyee/AutoCert/internal/config"
 	"github.com/tiyee/AutoCert/internal/provider"

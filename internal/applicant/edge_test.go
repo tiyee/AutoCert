@@ -24,14 +24,14 @@ func TestEdgeProviderRetainsRecordHandle(t *testing.T) {
 	t.Setenv("LEGO_DISABLE_CNAME_SUPPORT", "true")
 	f := &fakeEdgeDNS{}
 	a := &Applier{DNS: f, PropagationTimeout: 20 * time.Minute}
-	p := a.challenge(t.Context())
-	if err := p.Present("example.invalid", "token", "authorization"); err != nil {
+	p := a.challenge()
+	if err := p.Present(t.Context(), "example.invalid", "token", "authorization"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.CleanUp("example.invalid", "token", "authorization"); err != nil {
+	if err := p.CleanUp(t.Context(), "example.invalid", "token", "authorization"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.CleanUp("example.invalid", "token", "authorization"); err != nil {
+	if err := p.CleanUp(t.Context(), "example.invalid", "token", "authorization"); err != nil {
 		t.Fatal(err)
 	}
 	if f.created != 1 || f.deleted != 1 {

@@ -6,17 +6,17 @@ import (
 	"net/http"
 	"time"
 
-	cdn20180510 "github.com/alibabacloud-go/cdn-20180510/v5/client"
+	cdn20180510 "github.com/alibabacloud-go/cdn-20180510/v10/client"
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
-	util "github.com/alibabacloud-go/tea-utils/v2/service"
+	"github.com/alibabacloud-go/tea/dara"
 	"github.com/alibabacloud-go/tea/tea"
 
 	"github.com/tiyee/AutoCert/internal/provider"
 )
 
 type aliyunAPI interface {
-	SetCdnDomainSSLCertificateWithOptions(*cdn20180510.SetCdnDomainSSLCertificateRequest, *util.RuntimeOptions) (*cdn20180510.SetCdnDomainSSLCertificateResponse, error)
-	DescribeDomainCertificateInfoWithOptions(*cdn20180510.DescribeDomainCertificateInfoRequest, *util.RuntimeOptions) (*cdn20180510.DescribeDomainCertificateInfoResponse, error)
+	SetCdnDomainSSLCertificateWithOptions(*cdn20180510.SetCdnDomainSSLCertificateRequest, *dara.RuntimeOptions) (*cdn20180510.SetCdnDomainSSLCertificateResponse, error)
+	DescribeDomainCertificateInfoWithOptions(*cdn20180510.DescribeDomainCertificateInfoRequest, *dara.RuntimeOptions) (*cdn20180510.DescribeDomainCertificateInfoResponse, error)
 }
 
 type AliyunCdn struct {
@@ -49,7 +49,7 @@ func (a *AliyunCdn) Deploy(ctx context.Context, domain string, cert *provider.Ce
 		CertRegion:  new("cn-hangzhou"),
 	}
 
-	runtime := &util.RuntimeOptions{}
+	runtime := &dara.RuntimeOptions{}
 
 	resp, err := a.client.SetCdnDomainSSLCertificateWithOptions(setCdnDomainSSLCertificateRequest, runtime)
 	if err != nil {
@@ -69,7 +69,7 @@ func (a *AliyunCdn) Search(ctx context.Context, domain string) ([]provider.CertS
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	resp, err := a.client.DescribeDomainCertificateInfoWithOptions(&cdn20180510.DescribeDomainCertificateInfoRequest{DomainName: new(domain)}, &util.RuntimeOptions{})
+	resp, err := a.client.DescribeDomainCertificateInfoWithOptions(&cdn20180510.DescribeDomainCertificateInfoRequest{DomainName: new(domain)}, &dara.RuntimeOptions{})
 	if err != nil {
 		return nil, err
 	}

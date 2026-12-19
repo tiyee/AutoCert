@@ -37,7 +37,7 @@ func newApplier(cfg provider.ApplyConfig) (provider.Applier, error) {
 }
 
 func (s *dnsStore) CreateTXT(ctx context.Context, fqdn, value string) (applicant.Record, error) {
-	zone, rr, err := applicant.RecordLocation(fqdn)
+	zone, rr, err := applicant.RecordLocation(ctx, fqdn)
 	if err != nil {
 		return applicant.Record{}, err
 	}

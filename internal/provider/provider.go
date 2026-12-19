@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/go-acme/lego/v4/certcrypto"
+	"github.com/go-acme/lego/v5/certcrypto"
 
 	"github.com/tiyee/AutoCert/internal/config"
 )

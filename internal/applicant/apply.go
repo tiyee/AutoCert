@@ -1,6 +1,7 @@
 package applicant
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-acme/lego/v4/certcrypto"
-	"github.com/go-acme/lego/v4/certificate"
-	"github.com/go-acme/lego/v4/challenge/dns01"
-	"github.com/go-acme/lego/v4/lego"
-	"github.com/go-acme/lego/v4/registration"
+	"github.com/go-acme/lego/v5/certcrypto"
+	"github.com/go-acme/lego/v5/certificate"
+	"github.com/go-acme/lego/v5/challenge/dns01"
+	"github.com/go-acme/lego/v5/lego"
+	"github.com/go-acme/lego/v5/registration"
 
 	"github.com/tiyee/AutoCert/internal/provider"
 )
@@ -38,36 +39,23 @@ func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provid
 		return nil, err
 	}
 	user := &User{Email: req.Email, key: privateKey}
-	client, err := lego.NewClient(newLegoConfig(user, req.KeyType))
+	client, err := lego.NewClient(lego.NewConfig(user))
 	if err != nil {
 		return nil, err
 	}
 
-	challengeOptions := make([]dns01.ChallengeOption, 0)
-	nameservers := a.Nameservers
-	if len(nameservers) > 0 {
-		challengeOptions = append(challengeOptions,
-			dns01.AddRecursiveNameservers(nameservers))
-	}
-
-	dns := a.challenge(ctx)
-	if err := client.Challenge.SetDNS01Provider(dns, challengeOptions...); err != nil {
+	// 延续 v4 的传播检查策略，只要求所有权威服务器都能查到 TXT。
+	if err := client.Challenge.SetDNS01Provider(a.challenge(), dns01.DisableRecursiveNSsPropagationRequirement()); err != nil {
 		return nil, err
 	}
-	reg, err := client.Registration.Register(registration.RegisterOptions{TermsOfServiceAgreed: true})
+	reg, err := client.Registration.Register(ctx, registration.RegisterOptions{TermsOfServiceAgreed: true})
 	if err != nil {
 		return nil, err
 	}
 
 	user.Registration = reg
 
-	domains := certificateDomains(req.Domain)
-
-	request := certificate.ObtainRequest{
-		Domains: domains,
-		Bundle:  true,
-	}
-	certificates, err := client.Certificate.Obtain(request)
+	certificates, err := a.obtain(ctx, client, newObtainRequest(req))
 	if err != nil {
 		return nil, err
 	}
@@ -82,12 +70,32 @@ func (a *Applier) Apply(ctx context.Context, req provider.ApplyRequest) (*provid
 	}, nil
 }
 
-func newLegoConfig(user *User, keyType certcrypto.KeyType) *lego.Config {
-	cfg := lego.NewConfig(user)
-	if keyType != "" {
-		cfg.Certificate.KeyType = keyType
+func newObtainRequest(req provider.ApplyRequest) certificate.ObtainRequest {
+	return certificate.ObtainRequest{
+		Domains:          certificateDomains(req.Domain),
+		KeyType:          cmp.Or(req.KeyType, certcrypto.RSA2048),
+		Bundle:           true,
+		EnableCommonName: true,
 	}
-	return cfg
+}
+
+// lego v5 的 DNS 客户端由整个进程共享，避免并发申请互相覆盖解析器配置。
+var dnsClientSlot = make(chan struct{}, 1)
+
+func (a *Applier) obtain(ctx context.Context, client *lego.Client, req certificate.ObtainRequest) (*certificate.Resource, error) {
+	select {
+	case dnsClientSlot <- struct{}{}:
+		defer func() { <-dnsClientSlot }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if len(a.Nameservers) > 0 {
+		opts := dns01.NewOptions()
+		opts.RecursiveNameservers = a.Nameservers
+		defer dns01.SetDefaultClient(dns01.DefaultClient())
+		dns01.SetDefaultClient(dns01.NewClient(opts))
+	}
+	return client.Certificate.Obtain(ctx, req)
 }
 
 func certificateDomains(domain string) []string {

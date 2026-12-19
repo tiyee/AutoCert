@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-acme/lego/v4/certcrypto"
+	"github.com/go-acme/lego/v5/certcrypto"
 )
 
 type ICredentials struct {
@@ -44,7 +44,7 @@ func (c Config) WithDefaults() Config {
 	return c
 }
 
-// ParseKeyType 解析站点证书密钥类型，空值保留 lego 的默认配置。
+// ParseKeyType 解析站点证书密钥类型，空值交由申请端使用默认值。
 func ParseKeyType(raw string) (certcrypto.KeyType, error) {
 	switch strings.ToUpper(strings.TrimSpace(raw)) {
 	case "":
